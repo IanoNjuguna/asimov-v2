@@ -31,9 +31,9 @@ export function WalletSlot({
   return (
     <div className="border-t border-rule pt-3">
       <div className="flex items-baseline justify-between">
-        <span className="font-mono text-micro uppercase text-faint">{role}</span>
+        <span className="text-[13px] text-paper">{role}</span>
         {connection ? (
-          <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-accentlite">
+          <span className="flex items-center gap-1.5 text-[12px] text-accentlite">
             <Dot state="ok" /> connected
           </span>
         ) : null}
@@ -49,9 +49,9 @@ export function WalletSlot({
             <button
               type="button"
               onClick={onDisconnect}
-              className="font-mono text-[10px] uppercase tracking-[0.12em] text-faint hover:text-paper"
+              className="text-[12px] text-faint hover:text-paper"
             >
-              forget
+              Forget
             </button>
           </div>
         </div>
@@ -59,8 +59,8 @@ export function WalletSlot({
         <div className="mt-1.5 space-y-1">
           <p className="text-[11px] leading-4 text-faint">{hint}</p>
           {wallets.length === 0 ? (
-            <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-faint">
-              no CIP-30 wallet in this browser ·{" "}
+            <p className="text-[12px] leading-5 text-faint">
+              no CIP-30 wallet in this browser.{" "}
               <a
                 href="https://www.lace.io"
                 target="_blank"
@@ -79,7 +79,7 @@ export function WalletSlot({
                   type="button"
                   disabled={busy}
                   onClick={() => onConnect(wallet.id)}
-                  className="border border-rule2 px-2 py-[3px] font-mono text-[10px] uppercase tracking-[0.1em] text-mute transition-colors hover:border-accentdim hover:text-accentlitelite disabled:opacity-40"
+                  className="rounded-sm border border-rule2 px-2.5 py-1 text-[12px] text-mute transition-colors hover:border-accentdim hover:text-accentlite disabled:opacity-40"
                 >
                   {wallet.name}
                 </button>

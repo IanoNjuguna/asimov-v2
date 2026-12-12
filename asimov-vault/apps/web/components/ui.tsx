@@ -9,27 +9,34 @@ import type { ReactNode } from "react";
  */
 
 export function SectionHead({
-  index,
   title,
   aside,
   note,
+  size = "panel",
 }: {
-  index: string;
   title: string;
   aside?: ReactNode;
   note?: ReactNode;
+  /** A page title outranks the headings inside it. */
+  size?: "page" | "panel";
 }) {
   return (
-    <div className="mb-5">
-      <div className="flex items-baseline gap-3">
-        <span className="font-mono text-micro uppercase tabular-nums text-accentlite">{index}</span>
-        <h2 className="text-[12px] font-medium uppercase tracking-[0.18em] text-paper">{title}</h2>
-        <span className="mb-[3px] h-px flex-1 bg-rule" aria-hidden />
+    <div className="mb-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2
+          className={`text-balance font-medium text-paper ${
+            size === "page" ? "text-[17px]" : "text-[14px]"
+          }`}
+        >
+          {title}
+        </h2>
         {aside ? (
-          <span className="font-mono text-micro uppercase text-faint">{aside}</span>
+          <span className="shrink-0 text-[12px] tabular-nums text-faint">{aside}</span>
         ) : null}
       </div>
-      {note ? <p className="mt-2 max-w-[74ch] text-[13px] leading-[1.5] text-mute">{note}</p> : null}
+      {note ? (
+        <p className="mt-1.5 max-w-[68ch] text-pretty text-[13px] leading-[1.55] text-mute">{note}</p>
+      ) : null}
     </div>
   );
 }
@@ -50,7 +57,7 @@ export function Row({
         wide ? "grid-cols-1" : "grid-cols-[112px_minmax(0,1fr)] sm:grid-cols-[148px_minmax(0,1fr)]"
       }`}
     >
-      <div className="font-mono text-micro uppercase leading-5 text-faint">{label}</div>
+      <div className="text-[12px] leading-5 text-faint">{label}</div>
       <div className="min-w-0 text-[13px] leading-5 text-paper">{children}</div>
     </div>
   );
@@ -83,7 +90,7 @@ export function Tag({ tone = "muted", children }: { tone?: Tone; children: React
   };
   return (
     <span
-      className={`inline-flex items-center gap-1.5 border px-1.5 py-[2px] font-mono text-[10px] uppercase tracking-[0.12em] ${tones[tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-sm border px-1.5 py-[2px] text-[11px] ${tones[tone]}`}
     >
       {children}
     </span>
@@ -115,7 +122,7 @@ export function Button({
   return (
     <button
       {...props}
-      className={`inline-flex items-center justify-center gap-2 px-3 py-[7px] font-mono text-[11px] uppercase tracking-[0.1em] transition-colors disabled:cursor-not-allowed ${styles[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-sm px-3.5 py-2 text-[13px] font-medium transition-colors disabled:cursor-not-allowed ${styles[variant]} ${className}`}
     />
   );
 }
@@ -134,15 +141,15 @@ export function Field({
 }) {
   return (
     <label className="block" htmlFor={id}>
-      <span className="flex items-baseline justify-between font-mono text-micro uppercase text-faint">
+      <span className="mb-1 flex items-baseline justify-between text-[12px] text-faint">
         <span>{label}</span>
         {hint ? <span className="normal-case tracking-normal text-faint">{hint}</span> : null}
       </span>
-      <span className="mt-1.5 flex items-stretch border border-rule2 bg-ink-900 focus-within:border-accentdim">
+      <span className="flex items-stretch rounded-sm border border-rule2 bg-ink-900 focus-within:border-accentdim">
         <input
           {...props}
           id={id}
-          className="min-w-0 flex-1 bg-transparent px-2.5 py-[7px] font-mono text-[13px] tabular-nums text-paper outline-none placeholder:text-faint"
+          className="min-w-0 flex-1 bg-transparent px-2.5 py-2 font-mono text-[13px] tabular-nums text-paper outline-none placeholder:text-faint"
         />
         {unit ? (
           <span className="flex items-center border-l border-rule px-2 font-mono text-[11px] uppercase text-faint">

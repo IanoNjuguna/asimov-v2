@@ -631,11 +631,11 @@ export function Console() {
 
 
   return (
-    <div className="min-h-screen pb-20 lg:pb-0">
+    <div className="flex min-h-dvh flex-col pb-24 lg:pb-0">
       <header className="sticky top-0 z-30 border-b border-rule bg-ink-950/95 backdrop-blur-sm">
         <div className="mx-auto flex h-14 max-w-shell items-center justify-between px-5 lg:px-8">
           <div className="flex items-baseline gap-3">
-            <Link href="/" className="font-mono text-[11px] uppercase tracking-[0.3em] text-paper">
+            <Link href="/" className="text-[13px] text-paper">
               Asimov Vault
             </Link>
             <span className="hidden h-3 w-px bg-rule2 sm:block" aria-hidden />
@@ -643,7 +643,7 @@ export function Console() {
               A treasury that pays an agent on a schedule
             </span>
           </div>
-          <div className="flex items-center gap-4 font-mono text-[10px] uppercase tracking-[0.14em] text-faint">
+          <div className="flex items-center gap-4 text-[11px] text-faint">
             <span className="flex items-center gap-1.5">
               <Dot state={readState.status === "error" ? "error" : readState.status === "ready" ? "ok" : "idle"} />
               {network}
@@ -662,10 +662,10 @@ export function Console() {
         </div>
       </header>
 
-      <div className="mx-auto max-w-shell px-5 lg:px-8">
+      <div className="mx-auto w-full max-w-shell flex-1 px-5 lg:px-8">
         <div className="grid grid-cols-1 gap-x-10 lg:grid-cols-[236px_minmax(0,1fr)] xl:grid-cols-[236px_minmax(0,1fr)_340px]">
           {/* ------------------------------------------------ left rail */}
-          <aside className="hidden lg:block lg:border-r lg:border-rule lg:pr-7">
+          <aside className="hidden lg:block">
             <div className="space-y-6 py-7 lg:sticky lg:top-14">
               <nav className="space-y-0.5">
                 {NAV.map((item) => (
@@ -675,7 +675,7 @@ export function Console() {
                     onClick={() => setView(item.view)}
                     aria-current={view === item.view ? "page" : undefined}
                     className={[
-                      "flex w-full items-baseline justify-between border-l-2 py-1 pl-2.5 text-left font-mono text-[11px] uppercase tracking-[0.14em] transition-colors",
+                      "flex w-full items-baseline justify-between border-l-2 py-1 pl-2.5 text-left text-[13px] transition-colors",
                       view === item.view
                         ? "border-accent text-paper"
                         : "border-transparent text-faint hover:text-paper",
@@ -686,7 +686,7 @@ export function Console() {
                 ))}
                 <Link
                   href="/trust"
-                  className="mt-1 block border-l-2 border-transparent py-1 pl-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-faint transition-colors hover:text-paper"
+                  className="mt-1 block border-l-2 border-transparent py-1 pl-2.5 text-[13px] text-faint transition-colors hover:text-paper"
                 >
                   Trust model
                 </Link>
@@ -713,7 +713,7 @@ export function Console() {
 
             {readState.status === "error" ? (
               <div className="mb-6 border border-rule bg-ink-900 px-4 py-3">
-                <div className="font-mono text-micro uppercase text-accentlite">Read failed</div>
+                <div className="text-[11px] text-accentlite">Read failed</div>
                 <p className="mt-1 text-[13px] leading-[1.5] text-paper">
                   The provider did not answer, so nothing below is current. {readState.error}
                 </p>
@@ -727,8 +727,8 @@ export function Console() {
             {view === "treasury" ? (
             <section className="pb-9">
               <SectionHead
-                index="01"
                 title="Treasury"
+                size="page"
                 aside={
                   config ? (
                     <Tag tone={treasury?.open ? "accent" : "muted"}>
@@ -744,23 +744,23 @@ export function Console() {
                 <>
                   <div className="grid grid-cols-1 items-end gap-6 border-b border-rule pb-5 sm:grid-cols-[minmax(0,1fr)_auto]">
                     <div>
-                      <div className="font-mono text-micro uppercase text-faint">Unallocated balance</div>
+                      <div className="text-[11px] text-faint">Unallocated balance</div>
                       <div className="mt-1.5 flex items-baseline gap-2">
                         <span className="font-mono text-[34px] leading-none tabular-nums tracking-[-0.01em] text-paper sm:text-[40px]">
                           {treasury ? ada(treasury.balance) : "0.00"}
                         </span>
-                        <span className="font-mono text-[13px] uppercase tracking-[0.1em] text-mute">ADA</span>
+                        <span className="text-[13px] text-mute">ADA</span>
                       </div>
                       <div className="mt-2 font-mono text-[11px] tabular-nums text-faint">
                         {treasury ? lovelaceWithUnit(treasury.balance) : "no treasury UTxO at this address"}
                       </div>
                     </div>
                     <div className="sm:text-right">
-                      <div className="font-mono text-micro uppercase text-faint">Spend rule</div>
+                      <div className="text-[11px] text-faint">Spend rule</div>
                       <div className="mt-1.5 font-mono text-[13px] tabular-nums text-paper">
                         {config ? `${config.threshold} of ${config.members.length}` : "unknown"}
                       </div>
-                      <div className="mt-1 font-mono text-micro uppercase text-faint">
+                      <div className="mt-1 text-[11px] text-faint">
                         members must sign
                       </div>
                     </div>
@@ -833,7 +833,7 @@ export function Console() {
               ) : (
                 <div className="border border-rule bg-ink-900">
                   <div className="border-b border-rule px-4 py-3">
-                    <div className="font-mono text-[12px] uppercase tracking-[0.12em] text-paper">
+                    <div className="text-[13px] text-paper">
                       No treasury recorded in this browser
                     </div>
                     <p className="mt-1.5 max-w-[64ch] text-[13px] leading-[1.5] text-mute">
@@ -843,10 +843,10 @@ export function Console() {
                   </div>
                   <div className="px-4 py-4">
                     <div className="mb-2 flex items-baseline justify-between">
-                      <span className="font-mono text-micro uppercase text-faint">
+                      <span className="text-[11px] text-faint">
                         One-shot seeds, read from the owner wallet
                       </span>
-                      <span className="font-mono text-micro uppercase text-faint">
+                      <span className="text-[11px] text-faint">
                         {seeds === null ? "no wallet" : `${seeds.length} spendable`}
                       </span>
                     </div>
@@ -894,6 +894,40 @@ export function Console() {
                   </div>
                 </div>
               )}
+
+              {/* What you signed, where the balance is: one column of facts. */}
+              <div className="mt-10 border-t border-rule pt-6">
+                <SectionHead
+                  title="Activity"
+                  aside={activity.length > 0 ? `${activity.length} this session` : undefined}
+                />
+                {activity.length === 0 ? (
+                  <p className="text-[13px] leading-[1.55] text-faint">
+                    Transactions you sign in this browser are listed here, with their hash.
+                  </p>
+                ) : (
+                  <ol className="divide-y divide-rule">
+                    {activity.slice(0, 8).map((entry) => (
+                      <li key={`${entry.hash}-${entry.at}`} className="flex items-baseline justify-between gap-4 py-2.5">
+                        <div className="min-w-0">
+                          <div className="text-[13px] text-paper">{entry.label}</div>
+                          <div className="mt-0.5 truncate text-[12px] leading-5 text-faint">
+                            {entry.detail}
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <div className="font-mono text-[12px] tabular-nums text-faint">
+                            {new Date(entry.at).toISOString().slice(11, 19)}
+                          </div>
+                          <div className="font-mono text-[11px] text-faint">
+                            {short(entry.hash, 8, 6)}
+                          </div>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
             </section>
 
             ) : null}
@@ -902,8 +936,8 @@ export function Console() {
             {view === "streams" ? (
             <section className="pb-9">
               <SectionHead
-                index="02"
                 title="Allowance streams"
+                size="page"
                 aside={
                   streams ? (
                     <Tag tone={streams.streams.length > 0 ? "accent" : "muted"}>
@@ -913,6 +947,13 @@ export function Console() {
                 }
                 note="Each stream is a linear vesting UTxO locked at one fixed script address. The agent can claim what has vested by now and nothing else: the datum is immutable, so this page cannot speed it up and neither can the owner."
               />
+
+              {!agent && streams && streams.streams.length > 0 ? (
+                <p className="mb-3 text-[13px] leading-[1.55] text-faint">
+                  No agent key in this browser, so these cannot be claimed from here. Generate one
+                  on the Keys page.
+                </p>
+              ) : null}
 
               {streams && streams.streams.length === 0 ? (
                 <p className="border-t border-rule pt-3 text-[13px] leading-[1.5] text-mute">
@@ -924,13 +965,13 @@ export function Console() {
               {streams && streams.streams.length > 0 ? (
                 <div>
                   <div
-                    className={`hidden lg:grid ${STREAM_COLS} border-b border-rule pb-2 font-mono text-micro uppercase text-faint`}
+                    className={`hidden lg:grid ${STREAM_COLS} border-b border-rule pb-2 text-[11px] text-faint`}
                   >
-                    <span>agent</span>
-                    <span className="text-right">total</span>
-                    <span className="text-right">vested</span>
-                    <span className="text-right">locked</span>
-                    <span className="text-right">action</span>
+                    <span>Agent</span>
+                    <span className="text-right">Total</span>
+                    <span className="text-right">Vested</span>
+                    <span className="text-right">Locked</span>
+                    <span className="text-right">Action</span>
                   </div>
                   {streams.streams.map((stream) => (
                     <StreamRow
@@ -940,6 +981,7 @@ export function Console() {
                       agent={agent}
                       owner={owner}
                       busy={busy}
+                      showReason={agent !== null}
                       onClaim={onClaim}
                       onRecover={onRecover}
                     />
@@ -974,18 +1016,18 @@ export function Console() {
             {view === "agent" ? (
             <section className="pb-9">
               <SectionHead
-                index="03"
                 title="Can the agent overspend?"
+                size="page"
                 note="Two runs against this treasury: one the schedule allows, and one a prompt-injected instruction to send more. The second is refused by the validator, not by the bot."
               />
 
               {/* the demonstration: one claim the schedule allows, one it must refuse */}
               <div className="mt-6 border border-rule bg-ink-900">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-rule px-4 py-3">
-                  <div className="font-mono text-[12px] uppercase tracking-[0.12em] text-paper">
+                  <div className="text-[13px] text-paper">
                     Bot demo
                   </div>
-                  <span className="font-mono text-micro uppercase text-faint">
+                  <span className="text-[11px] text-faint">
                     {demoStream
                       ? `stream ${short(demoStream.utxo.input.txHash, 6, 4)}#${demoStream.utxo.input.outputIndex}`
                       : "no stream"}
@@ -999,7 +1041,7 @@ export function Console() {
                   </p>
 
                   {demoStream && demoState && demoAsset ? (
-                    <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-rule pt-3 font-mono text-[10px] uppercase tracking-[0.08em] text-faint">
+                    <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-rule pt-3 text-[11px] text-faint">
                       <span>beneficiary {short(demoStream.datum.beneficiary.hash, 10, 6)}</span>
                       <span>
                         vested{" "}
@@ -1049,7 +1091,7 @@ export function Console() {
 
                   {refusal === null ? null : refusal.kind === "refused" ? (
                     <div className="border-l-2 border-accentdim pl-3">
-                      <div className="font-mono text-micro uppercase text-accentlite">
+                      <div className="text-[11px] text-accentlite">
                         The chain refused it
                       </div>
                       <p className="mt-1 text-[12px] leading-[1.5] text-mute">
@@ -1069,7 +1111,7 @@ export function Console() {
                     </div>
                   ) : (
                     <div className="border-l-2 border-accentdim pl-3">
-                      <div className="font-mono text-micro uppercase text-accentlite">
+                      <div className="text-[11px] text-accentlite">
                         The chain accepted it
                       </div>
                       <p className="mt-1 text-[12px] leading-[1.5] text-mute">
@@ -1084,7 +1126,7 @@ export function Console() {
 
               {/* What the two runs actually establish, in the words a judge can check. */}
               <div className="mt-5 border-t border-rule pt-4">
-                <div className="font-mono text-micro uppercase text-accentlite">What the two runs prove</div>
+                <div className="text-[11px] text-accentlite">What the two runs prove</div>
                 <ol className="mt-2 space-y-2">
                   {[
                     "The agent is never a member of the smart wallet. It holds one vesting beneficiary key, so a claim is the only transaction it can start.",
@@ -1105,8 +1147,8 @@ export function Console() {
             {view === "streams" ? (
             <section id="panel-freeze" className="scroll-mt-20 pb-10">
               <SectionHead
-                index="04"
                 title="Freeze future drips"
+                size="page"
                 aside={config ? <Tag tone="muted">{treasury?.open ? "available" : "closed"}</Tag> : null}
                 note="This burns the wallet NFT and returns the unallocated balance to the owner. Running streams keep their immutable time lock: you can only recover what the agent never claimed, and only after that stream's recovery time."
               />
@@ -1156,14 +1198,13 @@ export function Console() {
             {view === "keys" ? (
             <section className="pb-10">
               <SectionHead
-                index="04"
                 title="Keys and connection"
+                size="page"
                 note="Two keys, and nothing in between: the owner signs every treasury transaction, the agent signs only its own claims."
               />
               <div className="mt-4 space-y-6">
 
         <div className="space-y-3">
-          <div className="font-mono text-micro uppercase text-accentlite">Roles</div>
           <WalletSlot
             role="Owner wallet"
             hint="Signs every treasury transaction."
@@ -1181,9 +1222,9 @@ export function Console() {
               claim this page demonstrates. */}
           <div className="border-t border-rule pt-3">
             <div className="flex items-baseline justify-between">
-              <span className="font-mono text-micro uppercase text-faint">Agent key</span>
+              <span className="text-[11px] text-faint">Agent key</span>
               {agent ? (
-                <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-accentlite">
+                <span className="flex items-center gap-1.5 text-[11px] text-accentlite">
                   <Dot state="ok" /> signs claims
                 </span>
               ) : null}
@@ -1203,7 +1244,7 @@ export function Console() {
                       forgetDemoAgent();
                       saveWallets({ ...loadWallets(), agent: undefined });
                     }}
-                    className="font-mono text-[10px] uppercase tracking-[0.12em] text-faint hover:text-paper"
+                    className="text-[11px] text-faint hover:text-paper"
                   >
                     forget
                   </button>
@@ -1248,14 +1289,14 @@ export function Console() {
                         type="button"
                         disabled={connecting !== null}
                         onClick={() => void connect("agent", wallet.id)}
-                        className="border border-rule2 px-2 py-[3px] font-mono text-[10px] uppercase tracking-[0.1em] text-mute transition-colors hover:border-accentdim hover:text-accentlitelite disabled:opacity-40"
+                        className="border border-rule2 px-2 py-[3px] text-[11px] text-mute transition-colors hover:border-accentdim hover:text-accentlitelite disabled:opacity-40"
                       >
                         {wallet.name}
                       </button>
                     ))}
                   </div>
                 ) : (
-                  <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-faint">
+                  <p className="text-[11px] text-faint">
                     no CIP-30 wallet ·{" "}
                     <a
                       href="https://www.lace.io"
@@ -1281,7 +1322,7 @@ export function Console() {
         </div>
 
         <div>
-          <div className="font-mono text-micro uppercase text-accentlite">Read source</div>
+          <div className="text-[11px] text-accentlite">Read source</div>
           <div className="mt-2 space-y-1.5">
             <ReadLine label="network" value={network} />
             <ReadLine
@@ -1318,11 +1359,11 @@ export function Console() {
           </main>
 
           {/* ------------------------------------------------ right rail */}
-          <aside className="min-w-0 border-t border-rule pb-10 pt-7 lg:col-span-2 lg:border-t-0 xl:col-span-1 xl:border-l xl:border-t-0 xl:pl-7">
+          <aside className="min-w-0 border-t border-rule pb-10 pt-7 lg:col-span-2 lg:border-t-0 xl:col-span-1">
             <div className="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-2 xl:grid-cols-1">
               {view === "treasury" ? (
               <div id="panel-deposit" className="scroll-mt-20">
-                <SectionHead index="A" title="Deposit" />
+                <SectionHead title="Deposit" />
                 <div className="space-y-2.5">
                   <Field
                     id="deposit"
@@ -1351,7 +1392,6 @@ export function Console() {
               {view === "agent" ? (
               <div>
                 <SectionHead
-                  index="B"
                   title="Mint tUSDM"
                   aside={
                     minted ? <Tag tone="accent">minted</Tag> : <Tag>test funds</Tag>
@@ -1362,7 +1402,7 @@ export function Console() {
                   {minted ? (
                     <div className="border-t border-rule pt-2.5">
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="font-mono text-micro uppercase text-faint">Policy id</span>
+                        <span className="text-[11px] text-faint">Policy id</span>
                         <Button variant="link" onClick={() => void copyPolicyId(minted.policyId)}>
                           {copied ? "Copied" : "Copy"}
                         </Button>
@@ -1399,7 +1439,7 @@ export function Console() {
 
               {view === "streams" ? (
               <div id="panel-stream" className="scroll-mt-20">
-                <SectionHead index="A" title="Open a stream" />
+                <SectionHead title="Open a stream" />
                 <div className="space-y-2.5">
                   <div className="grid grid-cols-2 gap-2.5">
                     <Field
@@ -1422,7 +1462,7 @@ export function Console() {
                   {/* The key is set once, in the rail. Restating it here as an
                       editable field was a second place to get it wrong. */}
                   <div className="flex items-baseline justify-between gap-2 border border-rule2 bg-ink-900 px-2.5 py-[7px]">
-                    <span className="font-mono text-micro uppercase text-faint">Agent key</span>
+                    <span className="text-[11px] text-faint">Agent key</span>
                     <Mono className="text-[12px] text-paper">
                       {agentHash ? short(agentHash, 10, 8) : "not set"}
                     </Mono>
@@ -1456,7 +1496,7 @@ export function Console() {
 
               {view === "treasury" ? (
               <div>
-                <SectionHead index="B" title="Watch a treasury" />
+                <SectionHead title="Watch a treasury" />
                 <div className="space-y-2.5">
                   <Field
                     id="watch"
@@ -1475,6 +1515,7 @@ export function Console() {
                       Read only
                     </Button>
                     <Button
+                      variant="link"
                       onClick={() => {
                         setWatchInput("");
                         setWatchAddress(stored?.address ?? "");
@@ -1492,36 +1533,6 @@ export function Console() {
               </div>
 
               ) : null}
-
-              {view === "treasury" ? (
-              <div>
-                <SectionHead index="C" title="Activity" aside={activity.length > 0 ? `${activity.length}` : undefined} />
-                {activity.length === 0 ? (
-                  <p className="text-[11px] leading-[1.5] text-faint">
-                    Transactions you sign in this browser are listed here, with their hash.
-                  </p>
-                ) : (
-                  <ol className="space-y-2">
-                    {activity.slice(0, 8).map((entry) => (
-                      <li key={`${entry.hash}-${entry.at}`} className="border-t border-rule pt-1.5">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-paper">
-                            {entry.label}
-                          </span>
-                          <span className="font-mono text-[10px] tabular-nums text-faint">
-                            {new Date(entry.at).toISOString().slice(11, 19)}
-                          </span>
-                        </div>
-                        <div className="mt-0.5 text-[11px] leading-[1.4] text-mute">{entry.detail}</div>
-                        <div className="mt-0.5 font-mono text-[10px] text-faint">
-                          <Mono>{short(entry.hash, 12, 8)}</Mono>
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </div>
-              ) : null}
             </div>
           </aside>
         </div>
@@ -1537,7 +1548,7 @@ export function Console() {
               onClick={() => setView(item.view)}
               aria-current={view === item.view ? "page" : undefined}
               className={[
-                "flex-1 border-t-2 py-2.5 font-mono text-[11px] uppercase tracking-[0.08em] transition-colors",
+                "flex-1 border-t-2 py-2.5 text-[13px] transition-colors",
                 view === item.view
                   ? "border-accentlite text-paper"
                   : "border-transparent text-faint",
@@ -1550,7 +1561,7 @@ export function Console() {
       </nav>
 
       <footer className="border-t border-rule">
-        <div className="mx-auto flex max-w-shell flex-col gap-1 px-5 py-5 font-mono text-[10px] uppercase tracking-[0.12em] text-faint sm:flex-row sm:items-center sm:justify-between lg:px-8">
+        <div className="mx-auto flex max-w-shell flex-col gap-1 px-5 py-5 text-[11px] text-faint sm:flex-row sm:items-center sm:justify-between lg:px-8">
           <span>
             {network} · smart wallet + linear vesting, from the pinned contracts-library blueprint
           </span>
@@ -1568,7 +1579,7 @@ export function Console() {
 function ReadLine({ label, value, wrap = false }: { label: string; value: string; wrap?: boolean }) {
   return (
     <div className="grid grid-cols-[64px_minmax(0,1fr)] items-baseline gap-2">
-      <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-faint">{label}</span>
+      <span className="text-[11px] text-faint">{label}</span>
       {/* A URL is worth reading whole: wrap it rather than ending it in an ellipsis. */}
       <span
         className={`font-mono text-[11px] text-mute ${wrap ? "break-all leading-[1.5]" : "truncate"}`}
@@ -1592,12 +1603,15 @@ function StreamRow({
   agent,
   owner,
   busy,
+  showReason,
   onClaim,
   onRecover,
 }: {
   stream: LiveStream;
   now: number;
   agent: Connection | null;
+  /** False when the page already says what is missing, so rows stay quiet. */
+  showReason: boolean;
   owner: Connection | null;
   busy: string | null;
   onClaim: (stream: LiveStream) => Promise<void>;
@@ -1650,11 +1664,11 @@ function StreamRow({
           <div className="truncate">
             <Mono className="text-[12px] text-paper">{short(datum.beneficiary.hash, 10, 6)}</Mono>
           </div>
-          <div className="mt-0.5 truncate font-mono text-micro uppercase text-faint">
+          <div className="mt-0.5 truncate text-[11px] text-faint">
             {datum.beneficiary.kind === "key" ? "beneficiary key" : "beneficiary script"}
           </div>
         </div>
-        <div className="text-right font-mono text-[12px] tabular-nums text-paper">
+        <div className="hidden text-right font-mono text-[12px] tabular-nums text-paper lg:block">
           {asset ? `${ada(state.total)} ${assetLabel(asset.policyId, asset.assetName)}` : "0.00"}
         </div>
         <div className="hidden text-right font-mono text-[12px] tabular-nums text-accentlite lg:block">
@@ -1664,14 +1678,15 @@ function StreamRow({
           {ada(state.locked)}
         </div>
         <div className="col-span-2 flex justify-stretch lg:col-span-1 lg:justify-end">
-          <Button
-            className="w-full lg:w-auto"
-            onClick={action.onClick}
-            disabled={action.disabled}
-            title={action.reason ?? undefined}
-          >
-            {action.label}
-          </Button>
+          {!action.disabled ? (
+            <Button className="w-full lg:w-auto" onClick={action.onClick}>
+              {action.label}
+            </Button>
+          ) : action.reason && showReason ? (
+            <span className="text-[12px] leading-5 text-faint">{action.reason}</span>
+          ) : state.vested === 0n ? (
+            <span className="text-[12px] leading-5 text-faint">nothing vested yet</span>
+          ) : null}
         </div>
       </div>
 
@@ -1684,7 +1699,7 @@ function StreamRow({
             { share: 100 - progress, tone: "locked" },
           ]}
         />
-        <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 font-mono text-[10px] uppercase tracking-[0.08em]">
+        <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 text-[11px]">
           <span className="flex flex-wrap gap-x-4">
             <span className="flex items-center gap-1.5 text-accentlite">
               <Dot state="ok" />
@@ -1704,16 +1719,17 @@ function StreamRow({
         </div>
       </div>
 
-      <div className="mt-1.5 flex flex-wrap gap-x-5 gap-y-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-faint">
-        <span>starts {isoUtc(datum.startTime)}</span>
-        <span>ends {isoUtc(datum.endTime)}</span>
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] leading-5 text-faint">
         <span>
-          owner recovery {isoUtc(datum.recoveryTime)} ({until(datum.recoveryTime, now)})
+          {isoUtc(datum.startTime)} to {isoUtc(datum.endTime)}
+        </span>
+        <span>
+          owner recovers {isoUtc(datum.recoveryTime)}, {until(datum.recoveryTime, now)}
         </span>
         <span className="hidden lg:inline" title={`${utxo.input.txHash}#${utxo.input.outputIndex}`}>
           utxo {short(utxo.input.txHash, 8, 6)}#{utxo.input.outputIndex}
         </span>
-        {action.reason ? <span className="text-mute">claim {action.reason}</span> : null}
+
       </div>
     </div>
   );

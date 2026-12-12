@@ -63,7 +63,7 @@ export default function TrustPage() {
 
             {/* 01 */}
             <section className="mt-10">
-              <SectionHead index="01" title="Who can do what" />
+              <SectionHead title="Who can do what" />
               <div className="grid grid-cols-1 border-b border-rule md:grid-cols-[160px_minmax(0,1fr)]">
                 <div className="border-t border-rule py-3 md:pr-4">
                   <div className="font-mono text-[11px] uppercase tracking-[0.1em] text-paper">Owner</div>
@@ -114,7 +114,7 @@ export default function TrustPage() {
 
             {/* 02 */}
             <section className="mt-10">
-              <SectionHead index="02" title="The schedule" />
+              <SectionHead title="The schedule" />
               <p className="max-w-[76ch] text-[13px] leading-[1.6] text-mute">
                 A stream is linear with no cliff. Between start time and end time the vested quantity
                 grows with the fraction of the window that has elapsed, so the agent's reach is bounded
@@ -138,7 +138,7 @@ export default function TrustPage() {
 
             {/* 03 */}
             <section className="mt-10">
-              <SectionHead index="03" title="Freeze" aside={<Tag tone="muted">irreversible</Tag>} />
+              <SectionHead title="Freeze" aside={<Tag tone="muted">irreversible</Tag>} />
               <p className="max-w-[76ch] text-[13px] leading-[1.6] text-mute">
                 Freezing closes the treasury: the wallet NFT is burned, the unallocated balance goes
                 back to the owner, and nothing new can be funded from it. A running stream is left
@@ -155,7 +155,7 @@ export default function TrustPage() {
 
             {/* 04 */}
             <section className="mt-10">
-              <SectionHead index="04" title="Recovery window" />
+              <SectionHead title="Recovery window" />
               <p className="max-w-[76ch] text-[13px] leading-[1.6] text-mute">
                 Recovery time sits strictly after the stream's end time, and the validator enforces
                 that ordering when the stream is created. Before it, a recovery transaction is refused
@@ -167,7 +167,7 @@ export default function TrustPage() {
 
             {/* 05 */}
             <section className="mt-10 pb-12">
-              <SectionHead index="05" title="What v1 is not" />
+              <SectionHead title="What v1 is not" />
               <div className="space-y-3">
                 {[
                   {
