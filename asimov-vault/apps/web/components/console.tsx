@@ -605,6 +605,7 @@ export function Console() {
                   <ReadLine label="network" value={network} />
                   <ReadLine
                     label="source"
+                    wrap
                     value={setting.kind === "indexer" ? setting.url : setting.kind === "demeter" ? "demeter" : "blockfrost"}
                   />
                   <ReadLine
@@ -1221,11 +1222,15 @@ export function Console() {
 /* Pieces                                                             */
 /* ------------------------------------------------------------------ */
 
-function ReadLine({ label, value }: { label: string; value: string }) {
+function ReadLine({ label, value, wrap = false }: { label: string; value: string; wrap?: boolean }) {
   return (
     <div className="grid grid-cols-[64px_minmax(0,1fr)] items-baseline gap-2">
       <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-faint">{label}</span>
-      <span className="truncate font-mono text-[11px] text-mute" title={value}>
+      {/* A URL is worth reading whole: wrap it rather than ending it in an ellipsis. */}
+      <span
+        className={`font-mono text-[11px] text-mute ${wrap ? "break-all leading-[1.5]" : "truncate"}`}
+        title={value}
+      >
         {value}
       </span>
     </div>
