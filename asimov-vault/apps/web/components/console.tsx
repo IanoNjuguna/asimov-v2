@@ -97,12 +97,13 @@ const STREAM_COLS =
   "grid grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,0.85fr)_minmax(0,0.85fr)_auto] items-baseline gap-x-4";
 
 /** The console's three pages. One job each, and the rail is the only way between. */
-type View = "treasury" | "streams" | "agent";
+type View = "treasury" | "streams" | "agent" | "keys";
 
 const NAV: { view: View; label: string }[] = [
   { view: "treasury", label: "Treasury" },
   { view: "streams", label: "Streams" },
   { view: "agent", label: "Agent" },
+  { view: "keys", label: "Keys" },
 ];
 
 export function Console() {
@@ -254,7 +255,9 @@ export function Console() {
   useEffect(() => {
     const read = () => {
       const raw = window.location.hash.replace("#", "");
-      if (raw === "treasury" || raw === "streams" || raw === "agent") setView(raw);
+      if (raw === "treasury" || raw === "streams" || raw === "agent" || raw === "keys") {
+        setView(raw);
+      }
     };
     read();
     window.addEventListener("hashchange", read);
@@ -628,7 +631,7 @@ export function Console() {
 
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen pb-20 lg:pb-0">
       <header className="sticky top-0 z-30 border-b border-rule bg-ink-950/95 backdrop-blur-sm">
         <div className="mx-auto flex h-14 max-w-shell items-center justify-between px-5 lg:px-8">
           <div className="flex items-baseline gap-3">
@@ -662,7 +665,7 @@ export function Console() {
       <div className="mx-auto max-w-shell px-5 lg:px-8">
         <div className="grid grid-cols-1 gap-x-10 lg:grid-cols-[236px_minmax(0,1fr)] xl:grid-cols-[236px_minmax(0,1fr)_340px]">
           {/* ------------------------------------------------ left rail */}
-          <aside className="lg:border-r lg:border-rule lg:pr-7">
+          <aside className="hidden lg:block lg:border-r lg:border-rule lg:pr-7">
             <div className="space-y-6 py-7 lg:sticky lg:top-14">
               <nav className="space-y-0.5">
                 {NAV.map((item) => (
@@ -688,161 +691,11 @@ export function Console() {
                   Trust model
                 </Link>
               </nav>
-
-              <div className="space-y-3">
-                <div className="font-mono text-micro uppercase text-accent">Roles</div>
-                <WalletSlot
-                  role="Owner wallet"
-                  hint="Signs every treasury transaction."
-                  connection={owner}
-                  wallets={wallets}
-                  busy={connecting !== null}
-                  onConnect={(id) => void connect("owner", id)}
-                  onDisconnect={() => {
-                    setOwner(null);
-                    saveWallets({ ...loadWallets(), owner: undefined });
-                  }}
-                />
-                {/* The agent needs a key, not a wallet: a stream pays a key hash.
-                    A wallet is only the shortcut, and only when it can sign the
-                    claim this page demonstrates. */}
-                <div className="border-t border-rule pt-3">
-                  <div className="flex items-baseline justify-between">
-                    <span className="font-mono text-micro uppercase text-faint">Agent key</span>
-                    {agent ? (
-                      <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-accent">
-                        <Dot state="ok" /> signs claims
-                      </span>
-                    ) : null}
-                  </div>
-
-                  {agent ? (
-                    <div className="mt-1.5">
-                      <div className="font-mono text-[12px] text-paper" title={agent.address}>
-                        {short(agent.address, 12, 8)}
-                      </div>
-                      <div className="mt-1 flex items-baseline justify-between gap-2">
-                        <Mono className="text-[10px] text-faint">key {short(agent.vkh, 8, 6)}</Mono>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAgent(null);
-                            forgetDemoAgent();
-                            saveWallets({ ...loadWallets(), agent: undefined });
-                          }}
-                          className="font-mono text-[10px] uppercase tracking-[0.12em] text-faint hover:text-paper"
-                        >
-                          forget
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="mt-1.5 space-y-1.5">
-                      <p className="text-[11px] leading-4 text-faint">
-                        The key a stream pays. Paste it, or connect a wallet that is not the
-                        owner&apos;s and its key is used.
-                      </p>
-                      <Button
-                        variant="primary"
-                        className="w-full"
-                        onClick={() =>
-                          void createDemoAgent(networkId).then((generated) => setAgent(generated))
-                        }
-                      >
-                        Generate the agent key
-                      </Button>
-                      <p className="text-[11px] leading-4 text-faint">
-                        A key this browser holds, kept in localStorage on Preprod. A real agent would
-                        keep the same key in its environment; the demo gives you one so the owner and
-                        the agent are never the same wallet.
-                      </p>
-                      <Field
-                        id="agent-key-rail"
-                        label="Or paste a key hash"
-                        value={agentHashInput}
-                        onChange={(event) => setAgentHashInput(event.target.value)}
-                        placeholder="56 hex characters"
-                        spellCheck={false}
-                      />
-                      {agentKeyProblem ? (
-                        <Note tone="accent">{agentKeyProblem}</Note>
-                      ) : null}
-                      {wallets.length > 0 ? (
-                        <div className="flex flex-wrap gap-1 pt-0.5">
-                          {wallets.map((wallet) => (
-                            <button
-                              key={wallet.id}
-                              type="button"
-                              disabled={connecting !== null}
-                              onClick={() => void connect("agent", wallet.id)}
-                              className="border border-rule2 px-2 py-[3px] font-mono text-[10px] uppercase tracking-[0.1em] text-mute transition-colors hover:border-accentdim hover:text-accent disabled:opacity-40"
-                            >
-                              {wallet.name}
-                            </button>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-faint">
-                          no CIP-30 wallet ·{" "}
-                          <a
-                            href="https://www.lace.io"
-                            target="_blank"
-                            rel="noreferrer"
-                            className="underline decoration-rule2 underline-offset-2 hover:text-paper"
-                          >
-                            install Lace
-                          </a>{" "}
-                          then reload
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-                {connectError ? <Note tone="accent">{connectError}</Note> : null}
-                {owner && agent && owner.address === agent.address ? (
-                  <Note tone="accent">
-                    Both slots hold the same wallet. The agent must be a different key: forget
-                    the agent slot and connect another.
-                  </Note>
-                ) : null}
-              </div>
-
-              <div>
-                <div className="font-mono text-micro uppercase text-accent">Read source</div>
-                <div className="mt-2 space-y-1.5">
-                  <ReadLine label="network" value={network} />
-                  <ReadLine
-                    label="source"
-                    wrap
-                    value={setting.kind === "indexer" ? setting.url : setting.kind === "demeter" ? "demeter" : "blockfrost"}
-                  />
-                  <ReadLine
-                    label="read at"
-                    value={
-                      readState.status === "ready"
-                        ? new Date(readState.at).toISOString().slice(11, 19) + " UTC"
-                        : readState.status === "reading"
-                          ? "reading"
-                          : readState.status === "error"
-                            ? "failed"
-                            : "not yet"
-                    }
-                  />
-                </div>
-                <Button className="mt-2" onClick={() => void refresh()} disabled={readState.status === "reading"}>
-                  Read again
-                </Button>
-              </div>
-
-              <p className="border-t border-rule pt-3 text-[11px] leading-[1.5] text-faint">
-                The owner is the smart wallet admin and its only member. The agent is never a
-                member: it holds the vesting beneficiary key and nothing else.
-              </p>
             </div>
           </aside>
 
           {/* ------------------------------------------------ main */}
-          <main className="min-w-0 py-7">
+          <main className="min-w-0 py-6 lg:py-7">
             {flash ? (
               <div
                 className={`mb-6 border-l-2 pl-3 text-[13px] leading-[1.5] ${
@@ -860,7 +713,7 @@ export function Console() {
 
             {readState.status === "error" ? (
               <div className="mb-6 border border-rule bg-ink-900 px-4 py-3">
-                <div className="font-mono text-micro uppercase text-accent">Read failed</div>
+                <div className="font-mono text-micro uppercase text-accentlite">Read failed</div>
                 <p className="mt-1 text-[13px] leading-[1.5] text-paper">
                   The provider did not answer, so nothing below is current. {readState.error}
                 </p>
@@ -1014,7 +867,7 @@ export function Console() {
                             key={`${utxo.input.txHash}#${utxo.input.outputIndex}`}
                             className="grid grid-cols-[16px_minmax(0,1fr)_auto] items-baseline gap-3 font-mono text-[11px]"
                           >
-                            <span className="text-accent">{index + 1}</span>
+                            <span className="text-accentlite">{index + 1}</span>
                             <Mono className="text-mute">
                               {short(utxo.input.txHash, 16, 6)}#{utxo.input.outputIndex}
                             </Mono>
@@ -1071,7 +924,7 @@ export function Console() {
               {streams && streams.streams.length > 0 ? (
                 <div>
                   <div
-                    className={`${STREAM_COLS} border-b border-rule pb-2 font-mono text-micro uppercase text-faint`}
+                    className={`hidden lg:grid ${STREAM_COLS} border-b border-rule pb-2 font-mono text-micro uppercase text-faint`}
                   >
                     <span>agent</span>
                     <span className="text-right">total</span>
@@ -1150,7 +1003,7 @@ export function Console() {
                       <span>beneficiary {short(demoStream.datum.beneficiary.hash, 10, 6)}</span>
                       <span>
                         vested{" "}
-                        <span className="tabular-nums text-accent">
+                        <span className="tabular-nums text-accentlite">
                           {assetQuantity(demoAsset.policyId, demoAsset.assetName, demoState.vested)}
                         </span>
                       </span>
@@ -1196,7 +1049,7 @@ export function Console() {
 
                   {refusal === null ? null : refusal.kind === "refused" ? (
                     <div className="border-l-2 border-accentdim pl-3">
-                      <div className="font-mono text-micro uppercase text-accent">
+                      <div className="font-mono text-micro uppercase text-accentlite">
                         The chain refused it
                       </div>
                       <p className="mt-1 text-[12px] leading-[1.5] text-mute">
@@ -1216,7 +1069,7 @@ export function Console() {
                     </div>
                   ) : (
                     <div className="border-l-2 border-accentdim pl-3">
-                      <div className="font-mono text-micro uppercase text-accent">
+                      <div className="font-mono text-micro uppercase text-accentlite">
                         The chain accepted it
                       </div>
                       <p className="mt-1 text-[12px] leading-[1.5] text-mute">
@@ -1231,7 +1084,7 @@ export function Console() {
 
               {/* What the two runs actually establish, in the words a judge can check. */}
               <div className="mt-5 border-t border-rule pt-4">
-                <div className="font-mono text-micro uppercase text-accent">What the two runs prove</div>
+                <div className="font-mono text-micro uppercase text-accentlite">What the two runs prove</div>
                 <ol className="mt-2 space-y-2">
                   {[
                     "The agent is never a member of the smart wallet. It holds one vesting beneficiary key, so a claim is the only transaction it can start.",
@@ -1297,6 +1150,171 @@ export function Console() {
               </div>
             </section>
             ) : null}
+
+            {/* keys: the identities and where the page reads from, off the rail so
+                the rail can stay a nav at every width */}
+            {view === "keys" ? (
+            <section className="pb-10">
+              <SectionHead
+                index="04"
+                title="Keys and connection"
+                note="Two keys, and nothing in between: the owner signs every treasury transaction, the agent signs only its own claims."
+              />
+              <div className="mt-4 space-y-6">
+
+        <div className="space-y-3">
+          <div className="font-mono text-micro uppercase text-accentlite">Roles</div>
+          <WalletSlot
+            role="Owner wallet"
+            hint="Signs every treasury transaction."
+            connection={owner}
+            wallets={wallets}
+            busy={connecting !== null}
+            onConnect={(id) => void connect("owner", id)}
+            onDisconnect={() => {
+              setOwner(null);
+              saveWallets({ ...loadWallets(), owner: undefined });
+            }}
+          />
+          {/* The agent needs a key, not a wallet: a stream pays a key hash.
+              A wallet is only the shortcut, and only when it can sign the
+              claim this page demonstrates. */}
+          <div className="border-t border-rule pt-3">
+            <div className="flex items-baseline justify-between">
+              <span className="font-mono text-micro uppercase text-faint">Agent key</span>
+              {agent ? (
+                <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-accentlite">
+                  <Dot state="ok" /> signs claims
+                </span>
+              ) : null}
+            </div>
+
+            {agent ? (
+              <div className="mt-1.5">
+                <div className="font-mono text-[12px] text-paper" title={agent.address}>
+                  {short(agent.address, 12, 8)}
+                </div>
+                <div className="mt-1 flex items-baseline justify-between gap-2">
+                  <Mono className="text-[10px] text-faint">key {short(agent.vkh, 8, 6)}</Mono>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAgent(null);
+                      forgetDemoAgent();
+                      saveWallets({ ...loadWallets(), agent: undefined });
+                    }}
+                    className="font-mono text-[10px] uppercase tracking-[0.12em] text-faint hover:text-paper"
+                  >
+                    forget
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-1.5 space-y-1.5">
+                <p className="text-[11px] leading-4 text-faint">
+                  The key a stream pays. Paste it, or connect a wallet that is not the
+                  owner&apos;s and its key is used.
+                </p>
+                <Button
+                  variant="primary"
+                  className="w-full"
+                  onClick={() =>
+                    void createDemoAgent(networkId).then((generated) => setAgent(generated))
+                  }
+                >
+                  Generate the agent key
+                </Button>
+                <p className="text-[11px] leading-4 text-faint">
+                  A key this browser holds, kept in localStorage on Preprod. A real agent would
+                  keep the same key in its environment; the demo gives you one so the owner and
+                  the agent are never the same wallet.
+                </p>
+                <Field
+                  id="agent-key-rail"
+                  label="Or paste a key hash"
+                  value={agentHashInput}
+                  onChange={(event) => setAgentHashInput(event.target.value)}
+                  placeholder="56 hex characters"
+                  spellCheck={false}
+                />
+                {agentKeyProblem ? (
+                  <Note tone="accent">{agentKeyProblem}</Note>
+                ) : null}
+                {wallets.length > 0 ? (
+                  <div className="flex flex-wrap gap-1 pt-0.5">
+                    {wallets.map((wallet) => (
+                      <button
+                        key={wallet.id}
+                        type="button"
+                        disabled={connecting !== null}
+                        onClick={() => void connect("agent", wallet.id)}
+                        className="border border-rule2 px-2 py-[3px] font-mono text-[10px] uppercase tracking-[0.1em] text-mute transition-colors hover:border-accentdim hover:text-accentlitelite disabled:opacity-40"
+                      >
+                        {wallet.name}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-faint">
+                    no CIP-30 wallet ·{" "}
+                    <a
+                      href="https://www.lace.io"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline decoration-rule2 underline-offset-2 hover:text-paper"
+                    >
+                      install Lace
+                    </a>{" "}
+                    then reload
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+          {connectError ? <Note tone="accent">{connectError}</Note> : null}
+          {owner && agent && owner.address === agent.address ? (
+            <Note tone="accent">
+              Both slots hold the same wallet. The agent must be a different key: forget
+              the agent slot and connect another.
+            </Note>
+          ) : null}
+        </div>
+
+        <div>
+          <div className="font-mono text-micro uppercase text-accentlite">Read source</div>
+          <div className="mt-2 space-y-1.5">
+            <ReadLine label="network" value={network} />
+            <ReadLine
+              label="source"
+              wrap
+              value={setting.kind === "indexer" ? setting.url : setting.kind === "demeter" ? "demeter" : "blockfrost"}
+            />
+            <ReadLine
+              label="read at"
+              value={
+                readState.status === "ready"
+                  ? new Date(readState.at).toISOString().slice(11, 19) + " UTC"
+                  : readState.status === "reading"
+                    ? "reading"
+                    : readState.status === "error"
+                      ? "failed"
+                      : "not yet"
+              }
+            />
+          </div>
+          <Button className="mt-2" onClick={() => void refresh()} disabled={readState.status === "reading"}>
+            Read again
+          </Button>
+        </div>
+
+        <p className="border-t border-rule pt-3 text-[11px] leading-[1.5] text-faint">
+          The owner is the smart wallet admin and its only member. The agent is never a
+          member: it holds the vesting beneficiary key and nothing else.
+        </p>
+              </div>
+            </section>
+            ) : null}
+
           </main>
 
           {/* ------------------------------------------------ right rail */}
@@ -1509,6 +1527,28 @@ export function Console() {
         </div>
       </div>
 
+      {/* Mobile navigation: thumb reach, four pages, same state as the rail. */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-rule bg-ink-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm lg:hidden">
+        <div className="mx-auto flex max-w-shell">
+          {NAV.map((item) => (
+            <button
+              key={item.view}
+              type="button"
+              onClick={() => setView(item.view)}
+              aria-current={view === item.view ? "page" : undefined}
+              className={[
+                "flex-1 border-t-2 py-2.5 font-mono text-[11px] uppercase tracking-[0.08em] transition-colors",
+                view === item.view
+                  ? "border-accentlite text-paper"
+                  : "border-transparent text-faint",
+              ].join(" ")}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </nav>
+
       <footer className="border-t border-rule">
         <div className="mx-auto flex max-w-shell flex-col gap-1 px-5 py-5 font-mono text-[10px] uppercase tracking-[0.12em] text-faint sm:flex-row sm:items-center sm:justify-between lg:px-8">
           <span>
@@ -1600,7 +1640,12 @@ function StreamRow({
 
   return (
     <div className="border-b border-rule py-3.5">
-      <div className={STREAM_COLS}>
+      <div
+        className={
+          "grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 " +
+          "lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,0.85fr)_minmax(0,0.85fr)_auto]"
+        }
+      >
         <div className="min-w-0">
           <div className="truncate">
             <Mono className="text-[12px] text-paper">{short(datum.beneficiary.hash, 10, 6)}</Mono>
@@ -1612,14 +1657,19 @@ function StreamRow({
         <div className="text-right font-mono text-[12px] tabular-nums text-paper">
           {asset ? `${ada(state.total)} ${assetLabel(asset.policyId, asset.assetName)}` : "0.00"}
         </div>
-        <div className="text-right font-mono text-[12px] tabular-nums text-accent">
+        <div className="hidden text-right font-mono text-[12px] tabular-nums text-accentlite lg:block">
           {ada(state.vested)}
         </div>
-        <div className="text-right font-mono text-[12px] tabular-nums text-mute">
+        <div className="hidden text-right font-mono text-[12px] tabular-nums text-mute lg:block">
           {ada(state.locked)}
         </div>
-        <div className="flex justify-end">
-          <Button onClick={action.onClick} disabled={action.disabled} title={action.reason ?? undefined}>
+        <div className="col-span-2 flex justify-stretch lg:col-span-1 lg:justify-end">
+          <Button
+            className="w-full lg:w-auto"
+            onClick={action.onClick}
+            disabled={action.disabled}
+            title={action.reason ?? undefined}
+          >
             {action.label}
           </Button>
         </div>
@@ -1636,7 +1686,7 @@ function StreamRow({
         />
         <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 font-mono text-[10px] uppercase tracking-[0.08em]">
           <span className="flex flex-wrap gap-x-4">
-            <span className="flex items-center gap-1.5 text-accent">
+            <span className="flex items-center gap-1.5 text-accentlite">
               <Dot state="ok" />
               <span className="tabular-nums">{ada(state.vested)}</span> claimable now
             </span>
@@ -1660,7 +1710,7 @@ function StreamRow({
         <span>
           owner recovery {isoUtc(datum.recoveryTime)} ({until(datum.recoveryTime, now)})
         </span>
-        <span title={`${utxo.input.txHash}#${utxo.input.outputIndex}`}>
+        <span className="hidden lg:inline" title={`${utxo.input.txHash}#${utxo.input.outputIndex}`}>
           utxo {short(utxo.input.txHash, 8, 6)}#{utxo.input.outputIndex}
         </span>
         {action.reason ? <span className="text-mute">claim {action.reason}</span> : null}
