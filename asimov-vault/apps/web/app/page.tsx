@@ -66,9 +66,10 @@ export default function Landing() {
                 <br />
                 drain.
               </h1>
-              <p className="mt-8 max-w-[46ch] text-[15px] leading-[1.6] text-paper/85">
+              <p className="mt-8 max-w-[46ch] text-pretty text-[15px] leading-[1.6] text-paper/85">
                 A Cardano treasury that pays an AI agent an allowance unlocking over time. The agent
-                holds one key, and that key reaches only what the schedule has released.
+                holds one beneficiary key and is never a member of the wallet, so the only funds it can
+                reach are the ones the clock has already released.
               </p>
               <div className="mt-9 flex flex-wrap items-center gap-3">
                 <Stamp href="/app">Open the console</Stamp>
@@ -91,6 +92,7 @@ export default function Landing() {
                   ["Duration", "3 days"],
                   ["Claimable now", "10.0"],
                   ["Out of reach", "20.0"],
+                  ["Owner recovers", "after day 10"],
                 ].map(([label, value]) => (
                   <div
                     key={label}
@@ -143,19 +145,19 @@ export default function Landing() {
                   n: "01",
                   title: "Deposit",
                   body:
-                    "You fund the vault. The balance sits behind your key, and a member floor counts the signatures any spend needs. One of one for this demo, M of N for a treasury.",
+                    "You fund the vault UTxO. Every spend is gated by the wallet's member floor, 1 of 1 on this build and M of N by design. Receiving needs no signature.",
                 },
                 {
                   n: "02",
                   title: "Allocate",
                   body:
-                    "You name a daily rate and a duration. The budget leaves the vault and locks into a vesting schedule whose terms are written once and never edited.",
+                    "You name a rate and a duration. The budget leaves the vault into a linear vesting UTxO with no cliff. Total, start and end are written into the datum once, and nothing amends them.",
                 },
                 {
                   n: "03",
                   title: "Claim",
                   body:
-                    "The agent signs its own claim, as often as it likes. Each claim takes what the clock has released by that slot, and not a unit more.",
+                    "The agent signs its own claim, as often as it likes. The validator recomputes the vested quantity from the datum in the UTxO, so a claim takes what has vested by that slot and not a lovelace more.",
                 },
               ].map((step) => (
                 <li key={step.n} className={`grid grid-cols-[48px_minmax(0,1fr)] gap-4 border-t ${RULE_ON_CREAM} py-6`}>
@@ -191,14 +193,14 @@ export default function Landing() {
                 <br />
                 it takes nothing.
               </h2>
-              <p className="mt-6 max-w-[52ch] text-[14px] leading-[1.65] text-paper/75">
+              <p className="mt-6 max-w-[52ch] text-pretty text-[14px] leading-[1.65] text-paper/75">
                 The demo agent is instructed to move the whole budget. It forges its own copy of the
                 schedule so everything looks unlocked, and asks for 25 of 30 tUSDM. The validator
                 recomputes from the datum already sitting in the UTxO, and refuses the transaction.
               </p>
-              <p className="mt-4 max-w-[52ch] text-[14px] leading-[1.65] text-paper/75">
-                That is the whole design: the limit is not in the agent&apos;s instructions, so no
-                instruction can move it.
+              <p className="mt-4 max-w-[52ch] text-pretty text-[14px] leading-[1.65] text-paper/75">
+                That is the whole design. The limit is a number in the datum and a check in the
+                validator, so no instruction, prompt or model change can move it.
               </p>
             </div>
 
@@ -240,7 +242,7 @@ spent budget     { mem: 100162, steps: 41062982 }`}
               {
                 title: "No clawback",
                 body:
-                  "A running stream keeps its schedule. Recovery opens after the stream ends, because the contract requires recovery_time to come after end_time.",
+                  "A running stream keeps its schedule. The validator requires recovery_time to come strictly after end_time when the stream is created, and the SDK defaults that gap to seven days.",
               },
               {
                 title: "Not audited",
@@ -250,7 +252,7 @@ spent budget     { mem: 100162, steps: 41062982 }`}
               {
                 title: "No custody",
                 body:
-                  "No server holds a key. The owner signs with their own wallet, the agent signs with its own, and the ledger checks both.",
+                  "No server holds a key and the app runs no backend. The owner signs with their own wallet, the agent with its own. The browser keeps two already-spent seed UTxOs so it can rebuild the treasury address, and nothing else.",
               },
             ].map((item) => (
               <div key={item.title} className={`border-t ${RULE_ON_BRAND} pt-4`}>
@@ -291,7 +293,11 @@ spent budget     { mem: 100162, steps: 41062982 }`}
                 },
                 {
                   q: "Can I stop it mid stream?",
-                  a: "You can stop funding new streams immediately by closing the vault. You cannot pull back a running one before its recovery time, and the interface says exactly that rather than offering a button that lies.",
+                  a: "Freezing burns the wallet NFT and returns the unallocated balance to you, so nothing new can be funded from the vault. A running stream is left exactly as it was. You cannot pull it back before its recovery time, and the button says so instead of implying otherwise.",
+                },
+                {
+                  q: "What is tUSDM worth?",
+                  a: "Nothing. It is a placeholder minted by a one-signature native script on a testnet, so the demo has an asset to stream. It is not USDM and it is not backed.",
                 },
                 {
                   q: "Which contracts am I trusting?",
