@@ -139,6 +139,7 @@ export function Console() {
   // A faucet transfer lands after the page has read the wallet, so the count
   // needs a way to be asked again without a reload.
   const [seedTick, setSeedTick] = useState(0);
+  const [seedSource, setSeedSource] = useState<"wallet" | "chain">("wallet");
 
   const [depositAmount, setDepositAmount] = useState("10");
   const [daily, setDaily] = useState("10");
@@ -342,9 +343,27 @@ export function Console() {
     }
     void (async () => {
       try {
-        const utxos = await owner.wallet.getUtxos();
+        // Two sources, because they disagree in ways that look like an empty
+        // wallet: the extension's own UTxO cache, and the chain at the address
+        // the extension says it signs with. The chain wins when the extension
+        // reports nothing, since a signed transaction only needs the inputs.
+        const fromWallet = await owner.wallet.getUtxos().catch(() => [] as UTxO[]);
+        let fromChain: UTxO[] = [];
+        try {
+          fromChain = await createProvider().fetchAddressUTxOs(owner.address);
+        } catch {
+          fromChain = [];
+        }
         if (!alive) return;
-        const big = utxos.filter((utxo) => lovelaceOf(utxo) >= 6n * LOVELACE);
+
+        if (fromWallet.length === 0 && fromChain.length > 0) {
+          setSeedSource("chain");
+        } else {
+          setSeedSource("wallet");
+        }
+
+        const source = fromWallet.length === 0 && fromChain.length > 0 ? fromChain : fromWallet;
+        const big = source.filter((utxo) => lovelaceOf(utxo) >= 6n * LOVELACE);
         big.sort((a, b) => (lovelaceOf(b) > lovelaceOf(a) ? 1 : -1));
         setSeeds(big);
       } catch (error) {
@@ -390,9 +409,12 @@ export function Console() {
   async function onCreateTreasury() {
     if (!owner) return;
     await run("create", async () => {
+      const provider = await readyProvider();
       const readSeeds = async () => {
-        const utxos = await owner.wallet.getUtxos();
-        const big = utxos.filter((utxo) => lovelaceOf(utxo) >= 6n * LOVELACE);
+        const fromWallet = await owner.wallet.getUtxos().catch(() => [] as UTxO[]);
+        const fromChain = await provider.fetchAddressUTxOs(owner.address).catch(() => [] as UTxO[]);
+        const source = fromWallet.length === 0 && fromChain.length > 0 ? fromChain : fromWallet;
+        const big = source.filter((utxo) => lovelaceOf(utxo) >= 6n * LOVELACE);
         big.sort((a, b) => (lovelaceOf(b) > lovelaceOf(a) ? 1 : -1));
         return big;
       };
@@ -1028,6 +1050,17 @@ export function Console() {
                         {seeds === null ? "no wallet" : `${seeds.length} spendable`}
                       </span>
                     </div>
+                    {owner ? (
+                      // Name the address being read. A faucet transfer to another
+                      // address of the same wallet looks exactly like no funds.
+                      <p className="mb-2 text-[11px] leading-[1.5] text-faint">
+                        read at{" "}
+                        <Mono className="text-mute" wrap="any">
+                          {short(owner.address, 16, 8)}
+                        </Mono>{" "}
+                        via {seedSource === "chain" ? "the chain" : `${owner.name}'s UTxO list`}
+                      </p>
+                    ) : null}
                     {seeds === null ? (
                       <p className="text-[13px] leading-[1.5] text-mute">
                         Connect the owner wallet to list its UTxOs. Creating a treasury spends the two
