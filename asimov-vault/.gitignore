@@ -40,3 +40,6 @@ apps/web/out/
 
 # Env files with secrets
 .env.local
+
+# TypeScript incremental build info
+*.tsbuildinfo
