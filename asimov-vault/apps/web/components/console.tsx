@@ -697,12 +697,6 @@ export function Console() {
                     <span>{item.label}</span>
                   </button>
                 ))}
-                <Link
-                  href="/trust"
-                  className="mt-1 block border-l-2 border-transparent py-1 pl-2.5 text-[13px] text-faint transition-colors hover:text-paper"
-                >
-                  Trust model
-                </Link>
               </nav>
             </div>
           </aside>
@@ -1382,25 +1376,43 @@ export function Console() {
               <div id="panel-deposit" className="scroll-mt-20">
                 <SectionHead title="Deposit" />
                 <div className="space-y-2.5">
-                  <Field
-                    id="deposit"
-                    label="Amount"
-                    unit="ADA"
-                    value={depositAmount}
-                    onChange={(event) => setDepositAmount(event.target.value)}
-                    inputMode="decimal"
-                    placeholder="10"
-                  />
-                  <Button
-                    className="w-full"
-                    onClick={() => void onDeposit()}
-                    disabled={!config || !owner || busy !== null}
-                  >
-                    {busy === "deposit" ? "Signing" : `Deposit ${depositAmount || "0"} ADA`}
-                  </Button>
-                  <p className="text-[11px] leading-[1.5] text-faint">
-                    Funds the treasury UTxO. Deposits are open: receiving needs no member signature.
-                  </p>
+                  {!config ? (
+                    // An amount field that cannot submit is a dead end. Say what is
+                    // missing and offer the one action that fixes it.
+                    <div className="space-y-2.5">
+                      <p className="text-[13px] leading-[1.55] text-mute">
+                        There is no treasury in this browser to pay into. A deposit funds an
+                        existing smart wallet, so create one first.
+                      </p>
+                      <Button className="w-full" onClick={() => setView("treasury")}>
+                        Go to the treasury
+                      </Button>
+                    </div>
+                  ) : (
+                    <>
+                      <Field
+                        id="deposit"
+                        label="Amount"
+                        unit="ADA"
+                        value={depositAmount}
+                        onChange={(event) => setDepositAmount(event.target.value)}
+                        inputMode="decimal"
+                        placeholder="10"
+                      />
+                      <Button
+                        className="w-full"
+                        onClick={() => void onDeposit()}
+                        disabled={!owner || busy !== null}
+                      >
+                        {busy === "deposit" ? "Signing" : `Deposit ${depositAmount || "0"} ADA`}
+                      </Button>
+                      <p className="text-[12px] leading-[1.55] text-faint">
+                        {owner
+                          ? "Funds the treasury UTxO. Receiving needs no member signature; you sign only to pay the fee."
+                          : "Connect the owner wallet to sign the deposit transaction."}
+                      </p>
+                    </>
+                  )}
                 </div>
               </div>
 
