@@ -20,6 +20,7 @@ import {
 } from "@asimov-vault/sdk";
 
 import {
+  assertProviderReady,
   createProvider,
   lovelaceOf,
   readStreams,
@@ -158,14 +159,32 @@ export function Console() {
 
   // Remembered wallets, then the chain. A wallet that refuses a silent
   // reconnect is fine: the slot stays empty and asks for a click.
+  // Every write asks the chain one block first, so a dead key says so in words
+  // rather than as Mesh's "fetching the protocol parameters failed".
+  const readyProvider = useCallback(async () => {
+    await assertProviderReady();
+    return createProvider();
+  }, []);
+
   useEffect(() => {
-    setWallets(installedWallets());
+    // A wallet extension injects `window.cardano` when it likes, often after
+    // hydration. Scanning once leaves the page with no wallet to click and every
+    // action disabled, which looks like a dead page. CIP-30 fires
+    // `cardano#initialized`; the timers cover extensions that never do.
+    const scan = () => setWallets(installedWallets());
+    scan();
+    window.addEventListener("cardano#initialized", scan);
+    const timers = [250, 1000, 2500, 5000].map((ms) => window.setTimeout(scan, ms));
     setStored(loadVault());
     setActivity(loadActivity());
     setWatchAddress(loadVault()?.address ?? "");
     const memory = loadWallets();
     if (memory.owner) void connect("owner", memory.owner, true);
     if (memory.agent) void connect("agent", memory.agent, true);
+    return () => {
+      window.removeEventListener("cardano#initialized", scan);
+      timers.forEach((timer) => window.clearTimeout(timer));
+    };
   }, [connect]);
 
   useEffect(() => {
@@ -265,7 +284,7 @@ export function Console() {
           `This wallet has ${spendable.length} UTxO of at least 6 ADA. Creating a treasury spends two one-shot seeds, so it needs two.`,
         );
       }
-      const handle = await createVault(contextFor(owner, createProvider()), {
+      const handle = await createVault(contextFor(owner, await readyProvider()), {
         seedUtxo: spendable[0],
         settingsSeedUtxo: spendable[1],
         adminVkh: owner.vkh,
@@ -306,7 +325,7 @@ export function Console() {
       const amount = parseAda(depositAmount);
       if (amount < 1_000_000n) throw new Error("Deposit at least 1 ADA: a smaller output is below the minimum UTxO.");
       const txHash = (
-        await fundVault(contextFor(owner, createProvider()), { config, amount })
+        await fundVault(contextFor(owner, await readyProvider()), { config, amount })
       ).txHash;
       log("Deposit", `${ada(amount)} ADA into the treasury`, txHash);
       setFlash({ tone: "ok", text: `Deposited ${adaWithUnit(amount)}.`, hash: txHash });
@@ -324,7 +343,7 @@ export function Console() {
       if (!/^[0-9a-fA-F]{56}$/.test(agentHash)) {
         throw new Error("The agent key hash must be 56 hex characters: connect the agent wallet or paste one.");
       }
-      const opened = await createAllowanceStream(contextFor(owner, createProvider()), {
+      const opened = await createAllowanceStream(contextFor(owner, await readyProvider()), {
         config,
         dailyTotal,
         days: duration,
@@ -369,7 +388,7 @@ export function Console() {
   async function onRecover(stream: LiveStream) {
     if (!owner) return;
     await run("recover", async () => {
-      const result = await reclaimUnclaimed(contextFor(owner, createProvider()), {
+      const result = await reclaimUnclaimed(contextFor(owner, await readyProvider()), {
         vestingUtxo: stream.utxo,
         datum: stream.datum,
       });
@@ -385,7 +404,7 @@ export function Console() {
   async function onFreeze() {
     if (!owner || !config) return;
     await run("freeze", async () => {
-      const result = await freezeFutureDrips(contextFor(owner, createProvider()), { config });
+      const result = await freezeFutureDrips(contextFor(owner, await readyProvider()), { config });
       log("Treasury frozen", `${adaWithUnit(result.returned)} returned to the owner`, result.txHash);
       setFreezeAck(false);
       setFlash({
@@ -406,7 +425,7 @@ export function Console() {
   async function onMintTUSDM() {
     if (!owner) return;
     await run("mint", async () => {
-      const result = await mintMockTUSDM(contextFor(owner, createProvider()), { amount: MINT_TUSDM });
+      const result = await mintMockTUSDM(contextFor(owner, await readyProvider()), { amount: MINT_TUSDM });
       setMinted({ policyId: result.policyId, amount: result.amount, txHash: result.txHash });
       setCopied(false);
       setClipboardError(null);

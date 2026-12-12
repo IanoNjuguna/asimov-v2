@@ -37,7 +37,7 @@ export type ChainProvider = BlockfrostProvider | YaciProvider;
 export type ProviderConfig =
   | { kind: "yaci"; url: string; adminUrl?: string }
   | { kind: "blockfrost"; projectId: string }
-  | { kind: "demeter"; url: string };
+  | { kind: "demeter"; url: string; key?: string };
 
 export type AsimovEnv = {
   network: Network;
@@ -94,10 +94,11 @@ export function loadEnv(
   if (wantsDevnet && indexerUrl) {
     const adminUrl = (process.env.YACI_ADMIN_URL ?? "").trim();
     provider = { kind: "yaci", url: indexerUrl, adminUrl: adminUrl || undefined };
+  } else if (demeterUrlOverride) {
+    // Most explicit first: a pasted endpoint is exactly the chain you mean.
+    provider = { kind: "demeter", url: demeterUrlOverride, key: demeterKey || blockfrostId };
   } else if (blockfrostId) {
     provider = { kind: "blockfrost", projectId: blockfrostId };
-  } else if (demeterUrlOverride) {
-    provider = { kind: "demeter", url: demeterUrlOverride };
   } else if (demeterKey) {
     provider = { kind: "demeter", url: demeterUrl(network in NETWORK_IDS ? network : "preview", demeterKey) };
   } else if (indexerUrl) {
@@ -134,7 +135,27 @@ export function createProvider(config: ProviderConfig): ChainProvider {
   // Blockfrost's own project id, which names the network (`preprod...`).
   if (config.kind === "blockfrost") return new BlockfrostProvider(config.projectId);
   // A URL (not a project id) selects Mesh's custom-endpoint mode.
-  return new BlockfrostProvider(config.url);
+  return blockfrostOverUrl(config.url, config.key);
+}
+
+/**
+ * Mesh's custom-endpoint constructor builds a bare axios client, with no
+ * `project_id` header, because it assumes the URL needs no authentication.
+ * Demeter authenticates by both hostname and header, so a request without it
+ * comes back 401 and Mesh reports it as a network error. The key is the first
+ * label of the host Demeter gave us, so there is nothing extra to configure.
+ */
+export function blockfrostOverUrl(url: string, suppliedKey?: string): BlockfrostProvider {
+  const provider = new BlockfrostProvider(url);
+  // Demeter serves two shapes: the key in the hostname, or a plain
+  // `cardano-<network>.blockfrost-m1.dmtr.host` that wants the key as a header.
+  const firstLabel = new URL(url).hostname.split(".")[0];
+  const key = suppliedKey || (/^blockfrost/.test(firstLabel) ? firstLabel : "");
+  const client = (provider as unknown as {
+    _axiosInstance?: { defaults: { headers: Record<string, unknown> } };
+  })._axiosInstance;
+  if (client && key) client.defaults.headers.project_id = key;
+  return provider;
 }
 
 /**

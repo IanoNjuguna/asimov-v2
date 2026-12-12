@@ -60,7 +60,16 @@ export function WalletSlot({
           <p className="text-[11px] leading-4 text-faint">{hint}</p>
           {wallets.length === 0 ? (
             <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-faint">
-              no CIP-30 wallet in this browser
+              no CIP-30 wallet in this browser ·{" "}
+              <a
+                href="https://www.lace.io"
+                target="_blank"
+                rel="noreferrer"
+                className="underline decoration-rule2 underline-offset-2 hover:text-paper"
+              >
+                install Lace
+              </a>{" "}
+              then reload
             </p>
           ) : (
             <div className="flex flex-wrap gap-1 pt-0.5">

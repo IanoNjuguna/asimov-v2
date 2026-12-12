@@ -16,7 +16,7 @@ export type NetworkName = "preview" | "preprod" | "mainnet";
 export type ProviderSetting =
   | { kind: "indexer"; url: string; label: string }
   | { kind: "blockfrost"; projectId: string; label: string }
-  | { kind: "demeter"; projectId: string; label: string }
+  | { kind: "demeter"; projectId: string; url?: string; label: string }
   | { kind: "none" };
 
 const NETWORKS: NetworkName[] = ["preview", "preprod", "mainnet"];
@@ -34,11 +34,21 @@ export const networkId: 0 | 1 = network === "mainnet" ? 1 : 0;
 const INDEXER_URL = (process.env.NEXT_PUBLIC_INDEXER_URL ?? "").trim();
 const BLOCKFROST_PROJECT_ID = (process.env.NEXT_PUBLIC_BLOCKFROST_PROJECT_ID ?? "").trim();
 const DEMETER_KEY = (process.env.NEXT_PUBLIC_DEMETER_KEY ?? "").trim();
+/** A Demeter endpoint pasted whole, for the shapes the template below cannot build. */
+const DEMETER_URL = (process.env.NEXT_PUBLIC_DEMETER_URL ?? "").trim();
 
 /** How this build reaches the chain, or `none` when nothing is configured. */
 export function providerSetting(): ProviderSetting {
   if (INDEXER_URL) {
     return { kind: "indexer", url: INDEXER_URL, label: "local indexer" };
+  }
+  if (DEMETER_URL) {
+    return {
+      kind: "demeter",
+      projectId: DEMETER_KEY || BLOCKFROST_PROJECT_ID,
+      url: DEMETER_URL,
+      label: "Demeter",
+    };
   }
   if (BLOCKFROST_PROJECT_ID) {
     return { kind: "blockfrost", projectId: BLOCKFROST_PROJECT_ID, label: "Blockfrost" };

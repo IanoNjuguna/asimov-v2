@@ -23,9 +23,53 @@ export function createProvider(): ChainProvider {
     return new BlockfrostProvider(setting.projectId, 0, { enableCaching: false });
   }
   if (setting.kind === "demeter") {
-    return new BlockfrostProvider(demeterUrl(setting.projectId, network), { enableCaching: false });
+    return blockfrostOverUrl(
+      setting.url ?? demeterUrl(setting.projectId, network),
+      setting.projectId,
+    );
   }
   throw new Error("No chain provider is configured for this build");
+}
+
+/**
+ * Mesh's custom-endpoint constructor builds a bare axios client: the URL needs
+ * no key, it assumes. Demeter wants `project_id` as a header as well as in the
+ * hostname, and answers 401 without it, which Mesh then reports as a bare
+ * network error.
+ */
+function blockfrostOverUrl(url: string, key: string): ChainProvider {
+  const provider = new BlockfrostProvider(url, { enableCaching: false });
+  const client = (provider as unknown as {
+    _axiosInstance?: { defaults: { headers: Record<string, unknown> } };
+  })._axiosInstance;
+  if (client && key) client.defaults.headers.project_id = key;
+  return provider;
+}
+
+/**
+ * Ask the provider for one block before a write. "fetching the protocol
+ * parameters failed: ERR_NETWORK" is what a dead endpoint, a wrong key and a
+ * blocked origin all look like from inside Mesh; one block gives the real one.
+ */
+export async function assertProviderReady(): Promise<void> {
+  const setting = providerSetting();
+  const where =
+    setting.kind === "indexer"
+      ? setting.url
+      : setting.kind === "none"
+        ? "nothing"
+        : setting.kind === "demeter"
+          ? (setting.url ?? demeterUrl(setting.projectId, network))
+          : "Blockfrost";
+  try {
+    await createProvider().fetchLatestBlock?.();
+  } catch (error) {
+    throw new Error(
+      `Preprod is not answering. The dashboard reads ${where.replace(/https:\/\/([^.]+)/, "https://<key>")} ` +
+        `and the provider refused it. Check the key in apps/web/.env.local, then rebuild: ` +
+        `NEXT_PUBLIC_* values are baked in at build time. (${String(error).slice(0, 120)})`,
+    );
+  }
 }
 
 /** The address every allowance stream is locked at. Unparameterised: one script. */
