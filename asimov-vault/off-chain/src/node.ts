@@ -85,6 +85,9 @@ export function loadEnv(
   //   INDEXER_URL only    the devnet (no key configured, so nothing else to use)
   const blockfrostId = (process.env.BLOCKFROST_PROJECT_ID ?? "").trim();
   const demeterKey = (process.env.DEMETER_API_KEY ?? process.env.DEMETER_KEY ?? "").trim();
+  // A Demeter endpoint can be pasted whole, key in the hostname, which is what
+  // Demeter hands you. It wins over the template we would build from the key.
+  const demeterUrlOverride = (process.env.DEMETER_URL ?? "").trim();
   const wantsDevnet = (process.env.USE_DEVNET ?? "").trim() === "1";
 
   let provider: ProviderConfig;
@@ -93,13 +96,15 @@ export function loadEnv(
     provider = { kind: "yaci", url: indexerUrl, adminUrl: adminUrl || undefined };
   } else if (blockfrostId) {
     provider = { kind: "blockfrost", projectId: blockfrostId };
+  } else if (demeterUrlOverride) {
+    provider = { kind: "demeter", url: demeterUrlOverride };
   } else if (demeterKey) {
     provider = { kind: "demeter", url: demeterUrl(network in NETWORK_IDS ? network : "preview", demeterKey) };
   } else if (indexerUrl) {
     const adminUrl = (process.env.YACI_ADMIN_URL ?? "").trim();
     provider = { kind: "yaci", url: indexerUrl, adminUrl: adminUrl || undefined };
   } else {
-    missing.push("BLOCKFROST_PROJECT_ID or DEMETER_KEY (or start a local devnet: INDEXER_URL)");
+    missing.push("BLOCKFROST_PROJECT_ID, DEMETER_KEY or DEMETER_URL (or start a local devnet: INDEXER_URL)");
     provider = { kind: "demeter", url: demeterUrl("preview", "") };
   }
 

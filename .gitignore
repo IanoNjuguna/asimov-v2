@@ -1,0 +1,3 @@
+# Secrets live in .env.local at any level; only .env.example is committed.
+.env.local
+.env*.local
