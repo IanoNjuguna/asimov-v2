@@ -23,18 +23,21 @@ const demeterUrl = (network: Network, apiKey: string) =>
 
 // How this project reaches the chain. The choice is driven entirely by the
 // shared ../.env, which is the cardano-init interface contract's connection
-// seam — this code never names the tool that wrote it:
+// seam. This code never names the tool that wrote it:
 //
 //   • INDEXER_URL set → a local devnet is up (e.g. Yaci DevKit). Use a
 //     YaciProvider against its Blockfrost-compatible API; no API key is
 //     needed, and the devnet's faucet (YACI_ADMIN_URL) can fund wallets.
+//   • INDEXER_URL absent, BLOCKFROST_PROJECT_ID set → Blockfrost itself, whose
+//     project id names the network.
 //   • INDEXER_URL absent → Demeter's Blockfrost-compatible API, which needs
 //     DEMETER_API_KEY.
 export type ChainProvider = BlockfrostProvider | YaciProvider;
 
 export type ProviderConfig =
   | { kind: "yaci"; url: string; adminUrl?: string }
-  | { kind: "blockfrost"; url: string };
+  | { kind: "blockfrost"; projectId: string }
+  | { kind: "demeter"; url: string };
 
 export type AsimovEnv = {
   network: Network;
@@ -73,17 +76,23 @@ export function loadEnv(
   if (!(network in NETWORK_IDS))
     missing.push("CARDANO_NETWORK (one of preview|preprod|mainnet)");
 
-  // The connection seam: a local devnet (INDEXER_URL) wins over Demeter.
+  // The connection seam: a local devnet wins, then Blockfrost, then Demeter.
+  const blockfrostId = (process.env.BLOCKFROST_PROJECT_ID ?? "").trim();
+  const demeterKey = (process.env.DEMETER_API_KEY ?? process.env.DEMETER_KEY ?? "").trim();
+
   let provider: ProviderConfig;
   if (indexerUrl) {
     const adminUrl = (process.env.YACI_ADMIN_URL ?? "").trim();
     provider = { kind: "yaci", url: indexerUrl, adminUrl: adminUrl || undefined };
+  } else if (blockfrostId) {
+    provider = { kind: "blockfrost", projectId: blockfrostId };
   } else {
-    const apiKey = (process.env.DEMETER_API_KEY ?? "").trim();
-    if (!apiKey) missing.push("DEMETER_API_KEY (or start a local devnet: INDEXER_URL)");
+    if (!demeterKey) {
+      missing.push("BLOCKFROST_PROJECT_ID or DEMETER_API_KEY (or start a local devnet: INDEXER_URL)");
+    }
     provider = {
-      kind: "blockfrost",
-      url: demeterUrl(network in NETWORK_IDS ? network : "preview", apiKey),
+      kind: "demeter",
+      url: demeterUrl(network in NETWORK_IDS ? network : "preview", demeterKey),
     };
   }
 
@@ -110,6 +119,8 @@ export function createProvider(config: ProviderConfig): ChainProvider {
       ? new YaciProvider(config.url, config.adminUrl)
       : new YaciProvider(config.url);
   }
+  // Blockfrost's own project id, which names the network (`preprod...`).
+  if (config.kind === "blockfrost") return new BlockfrostProvider(config.projectId);
   // A URL (not a project id) selects Mesh's custom-endpoint mode.
   return new BlockfrostProvider(config.url);
 }

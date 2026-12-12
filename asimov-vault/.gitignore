@@ -30,3 +30,16 @@ vendor/
 .yaci-devnet.log
 devnet/logs/
 yaci-cli.history
+
+# SDK local state (vault ids and the demo agent key)
+packages/sdk/.asimov/
+
+# Next.js
+apps/web/.next/
+apps/web/out/
+
+# Env files with secrets
+.env.local
+
+# TypeScript incremental build info
+*.tsbuildinfo

@@ -1,0 +1,54 @@
+# @asimov-vault/sdk — the wrapper the dashboard and the bot call
+# Part of asimov-vault
+#
+# Depends on ../off-chain, so that package must be built first (`just build` at
+# the root does it in order). Development commands run the CLI in src/cli.ts,
+# which is also what `just mint-tusdm` calls at the root.
+
+_install:
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+build: _install
+    @npm run --silent build
+
+test: _install
+    @npm run --silent test
+
+check: _install
+    npx tsc --noEmit
+
+# Status: the vault, its balance and its streams for the configured chain.
+status: _install
+    npx tsx src/cli.ts status
+
+# Mint the mock stablecoin (whole tUSDM) and print its policy id.
+mint-tusdm amount:
+    npx tsx src/cli.ts mint-tusdm {{amount}}
+
+# Create and fund the treasury, then generate a throwaway agent key.
+vault: _install
+    npx tsx src/cli.ts vault
+
+# Allocate a budget and open the stream: daily amount (whole tUSDM) and days.
+stream daily days: _install
+    npx tsx src/cli.ts stream {{daily}} {{days}}
+
+# The agent claims what has vested.
+claim: _install
+    npx tsx src/cli.ts claim
+
+# Deploy to a public testnet (Preprod) and write DEPLOYMENT.md. Needs the owner
+# mnemonic and a provider key in .env.local, and a funded owner address.
+deploy-preprod:
+    npx tsx src/deploy.ts
+
+# Close the treasury and return the unallocated balance.
+freeze: _install
+    npx tsx src/cli.ts freeze
+
+# Recover what the agent never claimed, after recovery_time.
+recover: _install
+    npx tsx src/cli.ts recover
+
+clean:
+    @rm -rf node_modules dist .asimov

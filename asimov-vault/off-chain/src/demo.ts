@@ -174,6 +174,10 @@ async function main(): Promise<void> {
   const loaded = loadEnv();
   if (!loaded.ok) throw new Error(`Missing configuration: ${loaded.missing.join(", ")}`);
   const { env } = loaded;
+  // The demo runs against a devnet: it reads through the indexer directly.
+  if (env.provider.kind !== "yaci") {
+    throw new Error("npm run demo needs a local devnet: start one with just -f devnet/Justfile dev");
+  }
   const indexerUrl = env.provider.url;
   const { wallet, provider, network } = await createChainContext({ env });
 

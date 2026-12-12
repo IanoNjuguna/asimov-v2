@@ -1,4 +1,4 @@
-# Asimov Vault — protocol specification
+# Asimov Vault: protocol specification
 
 A non-custodial treasury with a rate-limited allowance for an AI agent, on
 Cardano. Two upstream validators, no custom Aiken.
@@ -29,7 +29,7 @@ Amounts are base units on-chain. Times are POSIX milliseconds.
 
 ## 3. Validators (upstream, pinned)
 
-### 3.1 Smart Wallet — the treasury
+### 3.1 Smart Wallet, the treasury
 
 State: one UTxO at the wallet script address, carrying the wallet NFT and an
 inline datum `{ spenders: [(scriptHash, data)], depositors: [(scriptHash, data)] }`.
@@ -47,7 +47,7 @@ The floor lives in the settings UTxO, not in the script, so the owner set can
 change without redeploying. In v1 the member set is the owner alone (1-of-1);
 the same validator supports M-of-N.
 
-### 3.2 Linear Vesting — the allowance
+### 3.2 Linear Vesting, the allowance
 
 State: one UTxO at the vesting script address with an inline, immutable datum
 `{ beneficiary, locker, vesting: [(policy, name, total)], startTime, endTime, recoveryTime }`,

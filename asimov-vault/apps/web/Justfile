@@ -1,0 +1,30 @@
+# apps/web — the Asimov Vault dashboard
+# Part of asimov-vault
+#
+# The dashboard calls @asimov-vault/sdk, which is a `file:` dependency and a
+# `file:` dependency of the off-chain builders. Both have to be built before
+# this one: `just build` at the repository root does it in role order.
+#
+# Everything the page reads comes from NEXT_PUBLIC_* variables, inlined at build
+# time. See apps/web/.env.example.
+
+_install:
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+build: _install
+    @npm run --silent build
+
+# Local dev server on :3000. The page reads whatever .env.local points at.
+dev: _install
+    @npm run --silent dev
+
+# Serve a production build.
+start: _install
+    @npm run --silent start
+
+# Types only: no build output.
+check: _install
+    npx tsc --noEmit
+
+clean:
+    @rm -rf node_modules .next
