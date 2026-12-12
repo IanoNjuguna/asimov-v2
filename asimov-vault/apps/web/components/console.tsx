@@ -57,7 +57,15 @@ import {
   type ActivityEntry,
   type StoredVault,
 } from "@/lib/store";
-import { connectWallet, installedWallets, type Connection, type WalletOption } from "@/lib/wallet";
+import {
+  connectWallet,
+  createDemoAgent,
+  forgetDemoAgent,
+  installedWallets,
+  storedDemoAgent,
+  type Connection,
+  type WalletOption,
+} from "@/lib/wallet";
 
 import { WalletSlot } from "./wallet-slot";
 import { Button, Dot, Field, Mono, Note, Row, SectionHead, SplitBar, Tag } from "./ui";
@@ -147,6 +155,19 @@ export function Console() {
   const connectedAgentVkh = agent?.vkh ?? "";
   const agentHash = connectedAgentVkh || agentHashInput.trim();
 
+  // A stream pays a 56-hex payment key hash. Anything else cannot be checked
+  // against the chain, and the owner's own key would pay the treasury itself.
+  const agentKeyProblem = (() => {
+    if (agent) return null;
+    const value = agentHashInput.trim();
+    if (value.length === 0) return null;
+    if (!/^[0-9a-fA-F]{56}$/.test(value)) return "A payment key hash is 56 hex characters.";
+    if (owner && value === owner.vkh) {
+      return "That is the owner's key. The agent must be its own key.";
+    }
+    return null;
+  })();
+
   const log = useCallback((label: string, detail: string, hash: string) => {
     setActivity(appendActivity({ hash, label, detail, at: Date.now() }));
   }, []);
@@ -218,6 +239,11 @@ export function Console() {
     const memory = loadWallets();
     if (memory.owner) void connect("owner", memory.owner, true);
     if (memory.agent) void connect("agent", memory.agent, true);
+    if (!memory.agent) {
+      void storedDemoAgent(networkId).then((restored) => {
+        if (restored) setAgent((current) => current ?? restored);
+      });
+    }
     return () => {
       window.removeEventListener("cardano#initialized", scan);
       timers.forEach((timer) => window.clearTimeout(timer));
@@ -677,18 +703,101 @@ export function Console() {
                     saveWallets({ ...loadWallets(), owner: undefined });
                   }}
                 />
-                <WalletSlot
-                  role="Agent wallet"
-                  hint="Signs its own claim. Never a member."
-                  connection={agent}
-                  wallets={wallets}
-                  busy={connecting !== null}
-                  onConnect={(id) => void connect("agent", id)}
-                  onDisconnect={() => {
-                    setAgent(null);
-                    saveWallets({ ...loadWallets(), agent: undefined });
-                  }}
-                />
+                {/* The agent needs a key, not a wallet: a stream pays a key hash.
+                    A wallet is only the shortcut, and only when it can sign the
+                    claim this page demonstrates. */}
+                <div className="border-t border-rule pt-3">
+                  <div className="flex items-baseline justify-between">
+                    <span className="font-mono text-micro uppercase text-faint">Agent key</span>
+                    {agent ? (
+                      <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-accent">
+                        <Dot state="ok" /> signs claims
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {agent ? (
+                    <div className="mt-1.5">
+                      <div className="font-mono text-[12px] text-paper" title={agent.address}>
+                        {short(agent.address, 12, 8)}
+                      </div>
+                      <div className="mt-1 flex items-baseline justify-between gap-2">
+                        <Mono className="text-[10px] text-faint">key {short(agent.vkh, 8, 6)}</Mono>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAgent(null);
+                            forgetDemoAgent();
+                            saveWallets({ ...loadWallets(), agent: undefined });
+                          }}
+                          className="font-mono text-[10px] uppercase tracking-[0.12em] text-faint hover:text-paper"
+                        >
+                          forget
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-1.5 space-y-1.5">
+                      <p className="text-[11px] leading-4 text-faint">
+                        The key a stream pays. Paste it, or connect a wallet that is not the
+                        owner&apos;s and its key is used.
+                      </p>
+                      <Button
+                        variant="primary"
+                        className="w-full"
+                        onClick={() =>
+                          void createDemoAgent(networkId).then((generated) => setAgent(generated))
+                        }
+                      >
+                        Generate the agent key
+                      </Button>
+                      <p className="text-[11px] leading-4 text-faint">
+                        A key this browser holds, kept in localStorage on Preprod. A real agent would
+                        keep the same key in its environment; the demo gives you one so the owner and
+                        the agent are never the same wallet.
+                      </p>
+                      <Field
+                        id="agent-key-rail"
+                        label="Or paste a key hash"
+                        value={agentHashInput}
+                        onChange={(event) => setAgentHashInput(event.target.value)}
+                        placeholder="56 hex characters"
+                        spellCheck={false}
+                      />
+                      {agentKeyProblem ? (
+                        <Note tone="accent">{agentKeyProblem}</Note>
+                      ) : null}
+                      {wallets.length > 0 ? (
+                        <div className="flex flex-wrap gap-1 pt-0.5">
+                          {wallets.map((wallet) => (
+                            <button
+                              key={wallet.id}
+                              type="button"
+                              disabled={connecting !== null}
+                              onClick={() => void connect("agent", wallet.id)}
+                              className="border border-rule2 px-2 py-[3px] font-mono text-[10px] uppercase tracking-[0.1em] text-mute transition-colors hover:border-accentdim hover:text-accent disabled:opacity-40"
+                            >
+                              {wallet.name}
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-faint">
+                          no CIP-30 wallet ·{" "}
+                          <a
+                            href="https://www.lace.io"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="underline decoration-rule2 underline-offset-2 hover:text-paper"
+                          >
+                            install Lace
+                          </a>{" "}
+                          then reload
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
                 {connectError ? <Note tone="accent">{connectError}</Note> : null}
                 {owner && agent && owner.address === agent.address ? (
                   <Note tone="accent">
@@ -1292,24 +1401,25 @@ export function Console() {
                       inputMode="numeric"
                     />
                   </div>
-                  <Field
-                    id="agent"
-                    label="Agent key hash"
-                    value={agentHash}
-                    onChange={(event) => setAgentHashInput(event.target.value)}
-                    placeholder="56 hex characters"
-                    spellCheck={false}
-                  />
-                  {owner && agentHash && agentHash === owner.vkh ? (
-                    <Note tone="accent">
-                      That is the owner&apos;s key. A stream to the owner pays the treasury back to
-                      itself and nothing is restricted: the agent needs its own key.
-                    </Note>
-                  ) : null}
+                  {/* The key is set once, in the rail. Restating it here as an
+                      editable field was a second place to get it wrong. */}
+                  <div className="flex items-baseline justify-between gap-2 border border-rule2 bg-ink-900 px-2.5 py-[7px]">
+                    <span className="font-mono text-micro uppercase text-faint">Agent key</span>
+                    <Mono className="text-[12px] text-paper">
+                      {agentHash ? short(agentHash, 10, 8) : "not set"}
+                    </Mono>
+                  </div>
+                  {agentHash ? null : (
+                    <p className="text-[11px] leading-[1.5] text-faint">
+                      Set the agent key in the rail on the left, then come back.
+                    </p>
+                  )}
                   <Button
                     className="w-full"
                     onClick={() => void onOpenStream()}
-                    disabled={!config || !owner || busy !== null || agentHash === owner?.vkh}
+                    disabled={
+                      !config || !owner || busy !== null || !agentHash || agentKeyProblem !== null
+                    }
                   >
                     {busy === "stream" ? "Signing" : "Allocate and lock"}
                   </Button>

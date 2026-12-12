@@ -53,8 +53,19 @@ export function assetQuantity(policyId: string, assetName: string, quantity: big
 export function assetLabel(policyId: string, assetName: string): string {
   if (!policyId) return "ADA";
   if (assetName === "745553444d") return "tUSDM";
+  // Most assets name themselves in ASCII ("STEADY"), and that reads better than
+  // eight nibbles of hex. A hash-shaped name is not a ticker, so it stays hex.
+  const ticker = asciiName(assetName);
+  if (ticker) return ticker;
   const hex = assetName ? `${assetName.slice(0, 8)}` : "";
   return `${policyId.slice(0, 8)}…${hex ? `.${hex}` : ""}`;
+}
+
+function asciiName(assetName: string): string | null {
+  if (!assetName || assetName.length % 2 !== 0) return null;
+  const pairs = assetName.match(/../g) ?? [];
+  const text = pairs.map((pair) => String.fromCharCode(Number.parseInt(pair, 16))).join("");
+  return /^[\x20-\x7e]{1,16}$/.test(text) ? text : null;
 }
 
 /** First and last characters of a hash or address. */
