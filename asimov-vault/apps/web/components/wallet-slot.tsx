@@ -33,7 +33,7 @@ export function WalletSlot({
       <div className="flex items-baseline justify-between">
         <span className="font-mono text-micro uppercase text-faint">{role}</span>
         {connection ? (
-          <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-accent">
+          <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-accentlite">
             <Dot state="ok" /> connected
           </span>
         ) : null}
@@ -79,7 +79,7 @@ export function WalletSlot({
                   type="button"
                   disabled={busy}
                   onClick={() => onConnect(wallet.id)}
-                  className="border border-rule2 px-2 py-[3px] font-mono text-[10px] uppercase tracking-[0.1em] text-mute transition-colors hover:border-accentdim hover:text-accent disabled:opacity-40"
+                  className="border border-rule2 px-2 py-[3px] font-mono text-[10px] uppercase tracking-[0.1em] text-mute transition-colors hover:border-accentdim hover:text-accentlitelite disabled:opacity-40"
                 >
                   {wallet.name}
                 </button>

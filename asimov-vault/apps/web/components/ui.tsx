@@ -22,7 +22,7 @@ export function SectionHead({
   return (
     <div className="mb-5">
       <div className="flex items-baseline gap-3">
-        <span className="font-mono text-micro uppercase tabular-nums text-accent">{index}</span>
+        <span className="font-mono text-micro uppercase tabular-nums text-accentlite">{index}</span>
         <h2 className="text-[12px] font-medium uppercase tracking-[0.18em] text-paper">{title}</h2>
         <span className="mb-[3px] h-px flex-1 bg-rule" aria-hidden />
         {aside ? (
@@ -77,9 +77,9 @@ export type Tone = "accent" | "muted" | "warn";
 
 export function Tag({ tone = "muted", children }: { tone?: Tone; children: ReactNode }) {
   const tones: Record<Tone, string> = {
-    accent: "border-accentdim text-accent",
+    accent: "border-accentdim text-accentlite",
     muted: "border-rule2 text-mute",
-    warn: "border-accentdim text-accent",
+    warn: "border-accentdim text-accentlite",
   };
   return (
     <span
@@ -109,7 +109,7 @@ export function Button({
     quiet:
       "border border-rule2 text-paper hover:border-mute hover:bg-ink-850 disabled:border-rule disabled:text-faint disabled:hover:bg-transparent",
     warn:
-      "border border-accentdim text-accent hover:bg-accent/10 disabled:border-rule disabled:text-faint disabled:hover:bg-transparent",
+      "border border-accentdim text-accentlite hover:bg-accent/10 disabled:border-rule disabled:text-faint disabled:hover:bg-transparent",
     link: "text-mute hover:text-paper",
   };
   return (
@@ -205,7 +205,7 @@ export function Meter({ value, label }: { value: number; label?: string }) {
 export function Note({ children, tone = "muted" }: { children: ReactNode; tone?: "muted" | "accent" | "error" }) {
   const colours = {
     muted: "border-rule2 text-mute",
-    accent: "border-accentdim text-accent",
+    accent: "border-accentdim text-accentlite",
     error: "border-accentdim text-paper",
   } as const;
   return (

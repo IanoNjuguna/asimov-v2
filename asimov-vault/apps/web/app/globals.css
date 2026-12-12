@@ -17,8 +17,8 @@ body {
 }
 
 ::selection {
-  background: rgba(94, 224, 192, 0.22);
-  color: #e8eae7;
+  background: rgba(154, 161, 255, 0.24);
+  color: #f6f5f1;
 }
 
 /* Numbers line up by default, everywhere. */
@@ -29,7 +29,7 @@ input[type="number"] {
 }
 
 input[type="checkbox"] {
-  accent-color: #5ee0c0;
+  accent-color: #4a55ff;
 }
 
 /* The one scrollbar the page can grow: the activity leg. */

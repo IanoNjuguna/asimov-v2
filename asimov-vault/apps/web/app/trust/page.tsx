@@ -32,7 +32,7 @@ export default function TrustPage() {
         <div className="grid grid-cols-1 gap-x-10 lg:grid-cols-[236px_minmax(0,1fr)]">
           <aside className="lg:border-r lg:border-rule lg:pr-7">
             <div className="py-7 lg:sticky lg:top-14">
-              <div className="font-mono text-micro uppercase text-accent">Contents</div>
+              <div className="font-mono text-micro uppercase text-accentlite">Contents</div>
               <ul className="mt-2 space-y-1 font-mono text-[11px] uppercase tracking-[0.1em] text-faint">
                 <li>01 Who can do what</li>
                 <li>02 The schedule</li>
@@ -49,7 +49,7 @@ export default function TrustPage() {
 
           <main className="min-w-0 py-7">
             <div className="max-w-[76ch]">
-              <div className="font-mono text-micro uppercase text-accent">Trust model</div>
+              <div className="font-mono text-micro uppercase text-accentlite">Trust model</div>
               <h1 className="mt-2 text-[28px] leading-[1.15] tracking-[-0.015em] text-paper sm:text-[34px]">
                 The agent can spend what time has unlocked. It cannot spend anything else.
               </h1>
@@ -129,7 +129,7 @@ export default function TrustPage() {
                   { k: "Nothing else", v: "There is no pause, no top up, and no amend. A new stream is a new UTxO." },
                 ].map((item) => (
                   <div key={item.k} className="border-t border-rule pt-2">
-                    <div className="font-mono text-micro uppercase text-accent">{item.k}</div>
+                    <div className="font-mono text-micro uppercase text-accentlite">{item.k}</div>
                     <p className="mt-1 text-[12px] leading-[1.5] text-mute">{item.v}</p>
                   </div>
                 ))}
