@@ -1,13 +1,25 @@
-# On-chain component (Aiken)
+# On-chain component — pinned contracts-library validators
 # Part of asimov-vault
+#
+# v1 has no validator of its own. The treasury is the upstream `smart_wallet`
+# and the rate limit is the upstream `linear_vesting`, both from
+# input-output-hk/contracts-library. This component reproduces the CIP-57
+# blueprint those validators ship in, so the rest of the project keeps the
+# cardano-init seam: on-chain produces blueprint/plutus.json, everything else
+# reads it.
+#
+# The pin lives in ../contracts/plutus.json, at the commit recorded in
+# ../contracts/README.md. Aiken stays configured (aiken.toml) so v2 can add a
+# custom cap validator without re-scaffolding the project.
 
 build:
-    @aiken build
-    @cp -f plutus.json ../blueprint/plutus.json
+    @node scripts/pin-blueprint.mjs
 
+# Checks the blueprint still matches the pin, and that the pin still carries the
+# validators the off-chain builders call. Aiken only runs when validators exist.
 test:
-    @aiken check
+    @node scripts/pin-blueprint.mjs --check
+    @if ls validators/*.ak > /dev/null 2>&1; then aiken check; else echo "no local validators: the pin is the source of truth"; fi
 
 clean:
-    @rm -rf build/
-    @rm -f plutus.json
+    @rm -f ../blueprint/plutus.json
