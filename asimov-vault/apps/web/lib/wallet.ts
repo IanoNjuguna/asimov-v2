@@ -31,6 +31,8 @@ export interface Connection {
   id: string;
   name: string;
   address: string;
+  /** What the extension reports: 0 for every testnet, 1 for mainnet. */
+  networkId: number;
   /** Payment key hash of the change address: the identity the chain sees. */
   vkh: string;
   wallet: BrowserWallet | MeshWallet;
@@ -94,6 +96,7 @@ async function demoAgentFrom(words: string[], networkId: 0 | 1): Promise<Connect
     id: "generated",
     name: "browser-held key",
     address: resolved,
+    networkId,
     vkh: resolvePaymentKeyHash(resolved),
     wallet,
     local: true,
@@ -103,10 +106,12 @@ async function demoAgentFrom(words: string[], networkId: 0 | 1): Promise<Connect
 export async function connectWallet(id: string): Promise<Connection> {
   const wallet = await BrowserWallet.enable(id);
   const address = await wallet.getChangeAddress();
+  const networkId = await wallet.getNetworkId();
   return {
     id,
     name: injected()[id]?.name ?? id,
     address,
+    networkId,
     vkh: resolvePaymentKeyHash(address),
     wallet,
   };

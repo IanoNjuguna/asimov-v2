@@ -195,6 +195,20 @@ export function Console() {
         // The two roles are two keys, by construction: the owner is the smart
         // wallet's admin and only member, the agent holds a vesting beneficiary
         // key. One wallet in both slots would make the demo claim a lie.
+        // A wallet on the wrong chain signs nothing, or signs for a chain this app
+        // cannot read back. Say it here rather than at the signing dialog.
+        if (connection.networkId !== networkId) {
+          if (!silent) {
+            setConnectError(
+              networkId === 1
+                ? `${connection.name} is on a testnet. Switch it to mainnet.`
+                : `${connection.name} is on ${connection.networkId === 1 ? "mainnet" : "another testnet"}. ` +
+                    `Switch it to Preprod before signing.`,
+            );
+          }
+          return;
+        }
+
         const other = role === "owner" ? roles.current.agent : roles.current.owner;
         if (other && other.address === connection.address) {
           if (!silent) {
@@ -416,6 +430,19 @@ export function Console() {
     await run("deposit", async () => {
       const amount = parseAda(depositAmount);
       if (amount < 1_000_000n) throw new Error("Deposit at least 1 ADA: a smaller output is below the minimum UTxO.");
+
+      // A wallet with nothing spendable opens no dialog, so check first.
+      const utxos = await createProvider().fetchAddressUTxOs(owner.address);
+      const held = utxos.reduce(
+        (sum, utxo) => sum + BigInt(utxo.output.amount.find((a) => a.unit === "lovelace")?.quantity ?? "0"),
+        0n,
+      );
+      if (held < amount + 1_500_000n) {
+        throw new Error(
+          `That wallet holds ${ada(held)} ADA. A ${ada(amount)} ADA deposit needs about ` +
+            `${ada(amount + 1_500_000n)} with the fee, so fund it from the Preprod faucet first.`,
+        );
+      }
       const txHash = (
         await fundVault(contextFor(owner, await readyProvider()), { config, amount })
       ).txHash;
