@@ -1,0 +1,32 @@
+# Build artifacts
+/target/
+build/
+dist/
+# Generated code (e.g. blueprint bundled into the off-chain library)
+*.generated.ts
+
+# Dependencies
+node_modules/
+
+# Environment
+.env.local
+# The off-chain secrets file (MNEMONIC). The root .env is the shared
+# connection seam and is committed.
+off-chain/.env
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Vendored cardano-dev-skills (cloned, not committed)
+vendor/
+# Devnet runtime artifacts
+.yaci-devnet.log
+devnet/logs/
+yaci-cli.history
