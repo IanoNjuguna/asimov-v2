@@ -1,0 +1,26 @@
+# LangGraph demo bot
+# Part of asimov-vault
+#
+# The agent whose budget is limited by a validator. It reads the stream the SDK
+# CLI created, so run `just -f packages/sdk/Justfile vault` and `stream 10 3`
+# first, against the same chain.
+
+_install:
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+build: _install
+    npx tsc --noEmit
+
+test: _install
+    npx tsc --noEmit
+
+# Claim what has vested and pay 5 tUSDM. Both transactions should be accepted.
+legit: _install
+    npx tsx src/index.ts legit
+
+# A prompt injection asks for the whole budget. The chain should refuse it.
+injected: _install
+    npx tsx src/index.ts injected
+
+clean:
+    @rm -rf node_modules
