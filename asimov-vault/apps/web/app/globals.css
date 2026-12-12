@@ -1,0 +1,39 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  background-color: #080909;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: rgba(94, 224, 192, 0.22);
+  color: #e8eae7;
+}
+
+/* Numbers line up by default, everywhere. */
+.tabular-nums,
+input[type="text"],
+input[type="number"] {
+  font-variant-numeric: tabular-nums;
+}
+
+input[type="checkbox"] {
+  accent-color: #5ee0c0;
+}
+
+/* The one scrollbar the page can grow: the activity leg. */
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: #2a2f2f transparent;
+}

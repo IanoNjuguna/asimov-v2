@@ -1,0 +1,1045 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+import {
+  LOVELACE,
+  allowanceState,
+  claimDrip,
+  createAllowanceStream,
+  createVault,
+  freezeFutureDrips,
+  fundVault,
+  reclaimUnclaimed,
+  settingsFor,
+  vaultAddress,
+  type UTxO,
+  type VaultContext,
+} from "@asimov-vault/sdk";
+
+import {
+  createProvider,
+  lovelaceOf,
+  readStreams,
+  readTreasury,
+  type ChainProvider,
+  type LiveStream,
+  type StreamSnapshot,
+  type TreasurySnapshot,
+} from "@/lib/chain";
+import { network, networkId, providerSetting } from "@/lib/config";
+import {
+  ada,
+  adaWithUnit,
+  assetLabel,
+  isoUtc,
+  lovelaceWithUnit,
+  parseAda,
+  percent,
+  share,
+  short,
+  until,
+} from "@/lib/format";
+import {
+  appendActivity,
+  configFrom,
+  loadActivity,
+  loadVault,
+  loadWallets,
+  saveVault,
+  saveWallets,
+  type ActivityEntry,
+  type StoredVault,
+} from "@/lib/store";
+import { connectWallet, installedWallets, type Connection, type WalletOption } from "@/lib/wallet";
+
+import { WalletSlot } from "./wallet-slot";
+import { Button, Dot, Field, Meter, Mono, Note, Row, SectionHead, Tag } from "./ui";
+
+type ReadState =
+  | { status: "idle" }
+  | { status: "reading" }
+  | { status: "ready"; at: number }
+  | { status: "error"; error: string };
+
+type Flash = { tone: "ok" | "error"; text: string; hash?: string };
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** The grid every stream column shares, so numbers sit under their headers. */
+const STREAM_COLS =
+  "grid grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,0.85fr)_minmax(0,0.85fr)_auto] items-baseline gap-x-4";
+
+export function Console() {
+  const setting = providerSetting();
+
+  const [wallets, setWallets] = useState<WalletOption[]>([]);
+  const [owner, setOwner] = useState<Connection | null>(null);
+  const [agent, setAgent] = useState<Connection | null>(null);
+  const [connecting, setConnecting] = useState<"owner" | "agent" | null>(null);
+  const [connectError, setConnectError] = useState<string | null>(null);
+
+  const [stored, setStored] = useState<StoredVault | null>(null);
+  const [watchAddress, setWatchAddress] = useState("");
+  const [watchInput, setWatchInput] = useState("");
+  const [treasury, setTreasury] = useState<TreasurySnapshot | null>(null);
+  const [streams, setStreams] = useState<StreamSnapshot | null>(null);
+  const [readState, setReadState] = useState<ReadState>({ status: "idle" });
+  const [activity, setActivity] = useState<ActivityEntry[]>([]);
+  const [flash, setFlash] = useState<Flash | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [now, setNow] = useState<number>(() => Date.now());
+
+  const [seeds, setSeeds] = useState<UTxO[] | null>(null);
+  const [seedError, setSeedError] = useState<string | null>(null);
+
+  const [depositAmount, setDepositAmount] = useState("10");
+  const [daily, setDaily] = useState("10");
+  const [days, setDays] = useState("3");
+  const [agentHashInput, setAgentHashInput] = useState("");
+  const [freezeAck, setFreezeAck] = useState(false);
+
+  const config = useMemo(() => {
+    if (!stored || stored.network !== network) return null;
+    return configFrom(stored);
+  }, [stored]);
+
+  const treasuryAddress = useMemo(() => {
+    if (config) return vaultAddress(config, networkId);
+    return watchAddress;
+  }, [config, watchAddress]);
+
+  const connectedAgentVkh = agent?.vkh ?? "";
+  const agentHash = connectedAgentVkh || agentHashInput.trim();
+
+  const log = useCallback((label: string, detail: string, hash: string) => {
+    setActivity(appendActivity({ hash, label, detail, at: Date.now() }));
+  }, []);
+
+  const connect = useCallback(
+    async (role: "owner" | "agent", id: string, silent = false) => {
+      setConnecting(role);
+      setConnectError(null);
+      try {
+        const connection = await connectWallet(id);
+        if (role === "owner") setOwner(connection);
+        else setAgent(connection);
+        saveWallets({ ...loadWallets(), [role]: id });
+      } catch (error) {
+        if (!silent) setConnectError(message(error));
+      } finally {
+        setConnecting(null);
+      }
+    },
+    [],
+  );
+
+  // Remembered wallets, then the chain. A wallet that refuses a silent
+  // reconnect is fine: the slot stays empty and asks for a click.
+  useEffect(() => {
+    setWallets(installedWallets());
+    setStored(loadVault());
+    setActivity(loadActivity());
+    setWatchAddress(loadVault()?.address ?? "");
+    const memory = loadWallets();
+    if (memory.owner) void connect("owner", memory.owner, true);
+    if (memory.agent) void connect("agent", memory.agent, true);
+  }, [connect]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    if (setting.kind === "none") return;
+    setReadState({ status: "reading" });
+    try {
+      const provider = createProvider();
+      const streamSnapshot = await readStreams(provider);
+      setStreams(streamSnapshot);
+      setTreasury(treasuryAddress ? await readTreasury(provider, treasuryAddress) : null);
+      setReadState({ status: "ready", at: Date.now() });
+    } catch (error) {
+      setReadState({ status: "error", error: message(error) });
+    }
+  }, [setting.kind, treasuryAddress]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  // The two UTxOs a new treasury will spend as one-shot seeds, read straight
+  // from the wallet. Shown before the button, so the cost is visible.
+  useEffect(() => {
+    let alive = true;
+    if (!owner || config) {
+      setSeeds(null);
+      return () => {
+        alive = false;
+      };
+    }
+    void (async () => {
+      try {
+        const utxos = await owner.wallet.getUtxos();
+        if (!alive) return;
+        const big = utxos.filter((utxo) => lovelaceOf(utxo) >= 6n * LOVELACE);
+        big.sort((a, b) => (lovelaceOf(b) > lovelaceOf(a) ? 1 : -1));
+        setSeeds(big);
+      } catch (error) {
+        if (alive) setSeedError(message(error));
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [owner, config]);
+
+  const contextFor = useCallback(
+    (connection: Connection, provider: ChainProvider): VaultContext => ({
+      provider,
+      wallet: connection.wallet,
+      address: connection.address,
+      network,
+      networkId,
+    }),
+    [],
+  );
+
+  const run = useCallback(
+    async (label: string, work: () => Promise<void>) => {
+      setBusy(label);
+      setFlash(null);
+      try {
+        await work();
+        await refresh();
+      } catch (error) {
+        setFlash({ tone: "error", text: message(error) });
+      } finally {
+        setBusy(null);
+      }
+    },
+    [refresh],
+  );
+
+  /* ------------------------------------------------------------------ */
+  /* Actions. Each one names the transaction it submits.                 */
+  /* ------------------------------------------------------------------ */
+
+  async function onCreateTreasury() {
+    if (!owner) return;
+    await run("create", async () => {
+      const utxos = await owner.wallet.getUtxos();
+      const spendable = utxos.filter((utxo) => lovelaceOf(utxo) >= 6n * LOVELACE);
+      spendable.sort((a, b) => (lovelaceOf(b) > lovelaceOf(a) ? 1 : -1));
+      if (spendable.length < 2) {
+        throw new Error(
+          `This wallet has ${spendable.length} UTxO of at least 6 ADA. Creating a treasury spends two one-shot seeds, so it needs two.`,
+        );
+      }
+      const handle = await createVault(contextFor(owner, createProvider()), {
+        seedUtxo: spendable[0],
+        settingsSeedUtxo: spendable[1],
+        adminVkh: owner.vkh,
+      });
+      const record: StoredVault = {
+        network,
+        networkId,
+        adminVkh: owner.vkh,
+        seed: { txHash: spendable[0].input.txHash, outputIndex: spendable[0].input.outputIndex },
+        settingsSeed: {
+          txHash: spendable[1].input.txHash,
+          outputIndex: spendable[1].input.outputIndex,
+        },
+        walletTokenName: handle.config.walletTokenName,
+        address: handle.identity.vaultAddress,
+        txHash: handle.txHash,
+        createdAt: Date.now(),
+      };
+      saveVault(record);
+      setStored(record);
+      setWatchAddress(handle.identity.vaultAddress);
+      log(
+        "Treasury created",
+        `wallet NFT minted, settings UTxO launched, 1 transaction`,
+        handle.txHash,
+      );
+      setFlash({
+        tone: "ok",
+        text: "The treasury exists and holds nothing yet. Deposit ADA to fund it.",
+        hash: handle.txHash,
+      });
+    });
+  }
+
+  async function onDeposit() {
+    if (!owner || !config) return;
+    await run("deposit", async () => {
+      const amount = parseAda(depositAmount);
+      if (amount < 1_000_000n) throw new Error("Deposit at least 1 ADA: a smaller output is below the minimum UTxO.");
+      const txHash = (
+        await fundVault(contextFor(owner, createProvider()), { config, amount })
+      ).txHash;
+      log("Deposit", `${ada(amount)} ADA into the treasury`, txHash);
+      setFlash({ tone: "ok", text: `Deposited ${adaWithUnit(amount)}.`, hash: txHash });
+    });
+  }
+
+  async function onOpenStream() {
+    if (!owner || !config) return;
+    await run("stream", async () => {
+      const dailyTotal = parseAda(daily);
+      const duration = Number(days);
+      if (!Number.isInteger(duration) || duration < 1 || duration > 365) {
+        throw new Error("Days must be a whole number between 1 and 365.");
+      }
+      if (!/^[0-9a-fA-F]{56}$/.test(agentHash)) {
+        throw new Error("The agent key hash must be 56 hex characters: connect the agent wallet or paste one.");
+      }
+      const opened = await createAllowanceStream(contextFor(owner, createProvider()), {
+        config,
+        dailyTotal,
+        days: duration,
+        agentVkh: agentHash.toLowerCase(),
+      });
+      log(
+        "Budget allocated",
+        `${adaWithUnit(opened.total)} left the treasury, transaction 1 of 2`,
+        opened.allocateTxHash,
+      );
+      log(
+        "Stream locked",
+        `${adaWithUnit(opened.total)} now vests over ${duration} days, transaction 2 of 2`,
+        opened.openTxHash,
+      );
+      setFlash({
+        tone: "ok",
+        text: `Stream open: ${adaWithUnit(opened.total)} vests to the agent over ${duration} days.`,
+        hash: opened.openTxHash,
+      });
+    });
+  }
+
+  async function onClaim(stream: LiveStream) {
+    if (!agent) return;
+    await run("claim", async () => {
+      const state = allowanceState(stream.datum, Date.now());
+      if (state.vested === 0n) throw new Error("Nothing has vested yet.");
+      const result = await claimDrip(contextFor(agent, createProvider()), {
+        vestingUtxo: stream.utxo,
+        datum: stream.datum,
+      });
+      log(
+        "Drip claimed",
+        `${adaWithUnit(result.claimed)} to the agent key, ${adaWithUnit(result.stillLocked)} left locked`,
+        result.txHash,
+      );
+      setFlash({ tone: "ok", text: `The agent took ${adaWithUnit(result.claimed)}.`, hash: result.txHash });
+    });
+  }
+
+  async function onRecover(stream: LiveStream) {
+    if (!owner) return;
+    await run("recover", async () => {
+      const result = await reclaimUnclaimed(contextFor(owner, createProvider()), {
+        vestingUtxo: stream.utxo,
+        datum: stream.datum,
+      });
+      log("Remainder recovered", `${adaWithUnit(result.recovered)} back to the owner`, result.txHash);
+      setFlash({
+        tone: "ok",
+        text: `Recovered ${adaWithUnit(result.recovered)} the agent never claimed.`,
+        hash: result.txHash,
+      });
+    });
+  }
+
+  async function onFreeze() {
+    if (!owner || !config) return;
+    await run("freeze", async () => {
+      const result = await freezeFutureDrips(contextFor(owner, createProvider()), { config });
+      log("Treasury frozen", `${adaWithUnit(result.returned)} returned to the owner`, result.txHash);
+      setFreezeAck(false);
+      setFlash({
+        tone: "ok",
+        text: `Frozen. ${adaWithUnit(result.returned)} returned to the owner. Running streams keep their time lock.`,
+        hash: result.txHash,
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Render                                                             */
+  /* ------------------------------------------------------------------ */
+
+  const ownerIsAdmin = owner !== null && stored !== null && owner.vkh === stored.adminVkh;
+  const canFreeze = Boolean(config && treasury?.open && ownerIsAdmin && freezeAck);
+  const settingsAddress = config ? settingsFor(config).address : "";
+
+  return (
+    <div className="min-h-screen">
+      <header className="sticky top-0 z-30 border-b border-rule bg-ink-950/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-14 max-w-shell items-center justify-between px-5 lg:px-8">
+          <div className="flex items-baseline gap-3">
+            <Link href="/" className="font-mono text-[11px] uppercase tracking-[0.3em] text-paper">
+              Asimov Vault
+            </Link>
+            <span className="hidden h-3 w-px bg-rule2 sm:block" aria-hidden />
+            <span className="hidden text-[12px] text-faint sm:block">
+              A treasury that pays an agent on a schedule
+            </span>
+          </div>
+          <div className="flex items-center gap-4 font-mono text-[10px] uppercase tracking-[0.14em] text-faint">
+            <span className="flex items-center gap-1.5">
+              <Dot state={readState.status === "error" ? "error" : readState.status === "ready" ? "ok" : "idle"} />
+              {network}
+            </span>
+            <span className="hidden sm:inline">
+              {setting.kind === "indexer"
+                ? "local indexer"
+                : setting.kind === "none"
+                  ? "no source"
+                  : setting.label}
+            </span>
+            <Link href="/trust" className="text-mute transition-colors hover:text-paper">
+              Trust model
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-shell px-5 lg:px-8">
+        <div className="grid grid-cols-1 gap-x-10 lg:grid-cols-[236px_minmax(0,1fr)] xl:grid-cols-[236px_minmax(0,1fr)_340px]">
+          {/* ------------------------------------------------ left rail */}
+          <aside className="lg:border-r lg:border-rule lg:pr-7">
+            <div className="space-y-6 py-7 lg:sticky lg:top-14">
+              <nav className="space-y-1">
+                <span className="block border-l-2 border-accent pl-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-paper">
+                  Console
+                </span>
+                <Link
+                  href="/trust"
+                  className="block border-l-2 border-transparent pl-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-faint transition-colors hover:text-paper"
+                >
+                  Trust model
+                </Link>
+              </nav>
+
+              <div className="space-y-3">
+                <div className="font-mono text-micro uppercase text-accent">Roles</div>
+                <WalletSlot
+                  role="Owner wallet"
+                  hint="Signs every treasury transaction."
+                  connection={owner}
+                  wallets={wallets}
+                  busy={connecting !== null}
+                  onConnect={(id) => void connect("owner", id)}
+                  onDisconnect={() => {
+                    setOwner(null);
+                    saveWallets({ ...loadWallets(), owner: undefined });
+                  }}
+                />
+                <WalletSlot
+                  role="Agent wallet"
+                  hint="Signs its own claim. Never a member."
+                  connection={agent}
+                  wallets={wallets}
+                  busy={connecting !== null}
+                  onConnect={(id) => void connect("agent", id)}
+                  onDisconnect={() => {
+                    setAgent(null);
+                    saveWallets({ ...loadWallets(), agent: undefined });
+                  }}
+                />
+                {connectError ? <Note tone="accent">{connectError}</Note> : null}
+              </div>
+
+              <div>
+                <div className="font-mono text-micro uppercase text-accent">Read source</div>
+                <div className="mt-2 space-y-1.5">
+                  <ReadLine label="network" value={network} />
+                  <ReadLine
+                    label="source"
+                    value={setting.kind === "indexer" ? setting.url : setting.kind === "demeter" ? "demeter" : "blockfrost"}
+                  />
+                  <ReadLine
+                    label="read at"
+                    value={
+                      readState.status === "ready"
+                        ? new Date(readState.at).toISOString().slice(11, 19) + " UTC"
+                        : readState.status === "reading"
+                          ? "reading"
+                          : readState.status === "error"
+                            ? "failed"
+                            : "not yet"
+                    }
+                  />
+                </div>
+                <Button className="mt-2" onClick={() => void refresh()} disabled={readState.status === "reading"}>
+                  Read again
+                </Button>
+              </div>
+
+              <p className="border-t border-rule pt-3 text-[11px] leading-[1.5] text-faint">
+                The owner is the smart wallet admin and its only member. The agent is never a
+                member: it holds the vesting beneficiary key and nothing else.
+              </p>
+            </div>
+          </aside>
+
+          {/* ------------------------------------------------ main */}
+          <main className="min-w-0 py-7">
+            {flash ? (
+              <div
+                className={`mb-6 border-l-2 pl-3 text-[13px] leading-[1.5] ${
+                  flash.tone === "ok" ? "border-accent text-paper" : "border-accent text-paper"
+                }`}
+              >
+                <div>{flash.text}</div>
+                {flash.hash ? (
+                  <div className="mt-1 font-mono text-[11px] text-faint">
+                    tx <Mono className="text-mute">{flash.hash}</Mono>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {readState.status === "error" ? (
+              <div className="mb-6 border border-rule bg-ink-900 px-4 py-3">
+                <div className="font-mono text-micro uppercase text-accent">Read failed</div>
+                <p className="mt-1 text-[13px] leading-[1.5] text-paper">
+                  The provider did not answer, so nothing below is current. {readState.error}
+                </p>
+                <Button className="mt-2" onClick={() => void refresh()}>
+                  Try again
+                </Button>
+              </div>
+            ) : null}
+
+            {/* 01 treasury */}
+            <section className="pb-9">
+              <SectionHead
+                index="01"
+                title="Treasury"
+                aside={
+                  config ? (
+                    <Tag tone={treasury?.open ? "accent" : "muted"}>
+                      {treasury === null ? "reading" : treasury.open ? "open" : "no utxo"}
+                    </Tag>
+                  ) : (
+                    <Tag>unset</Tag>
+                  )
+                }
+              />
+
+              {config || treasury ? (
+                <>
+                  <div className="grid grid-cols-1 items-end gap-6 border-b border-rule pb-5 sm:grid-cols-[minmax(0,1fr)_auto]">
+                    <div>
+                      <div className="font-mono text-micro uppercase text-faint">Unallocated balance</div>
+                      <div className="mt-1.5 flex items-baseline gap-2">
+                        <span className="font-mono text-[34px] leading-none tabular-nums tracking-[-0.01em] text-paper sm:text-[40px]">
+                          {treasury ? ada(treasury.balance) : "0.00"}
+                        </span>
+                        <span className="font-mono text-[13px] uppercase tracking-[0.1em] text-mute">ADA</span>
+                      </div>
+                      <div className="mt-2 font-mono text-[11px] tabular-nums text-faint">
+                        {treasury ? lovelaceWithUnit(treasury.balance) : "no treasury UTxO at this address"}
+                      </div>
+                    </div>
+                    <div className="sm:text-right">
+                      <div className="font-mono text-micro uppercase text-faint">Spend rule</div>
+                      <div className="mt-1.5 font-mono text-[13px] tabular-nums text-paper">
+                        {config ? `${config.threshold} of ${config.members.length}` : "unknown"}
+                      </div>
+                      <div className="mt-1 font-mono text-micro uppercase text-faint">
+                        members must sign
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-1">
+                    <Row label="Address">
+                      <Mono wrap="any" className="text-[12px] text-mute">
+                        {treasuryAddress || "none"}
+                      </Mono>
+                    </Row>
+                    <Row label="Admin key">
+                      <Mono className="text-[12px]">
+                        {config ? short(config.admin.hash, 20, 10) : "not recorded here"}
+                      </Mono>
+                    </Row>
+                    <Row label="Members">
+                      <span className="font-mono text-[12px] tabular-nums">
+                        {config ? config.members.length : 0} key{config && config.members.length === 1 ? "" : "s"}
+                      </span>
+                    </Row>
+                    <Row label="Settings UTxO">
+                      <Mono wrap="any" className="text-[12px] text-mute">
+                        {settingsAddress || "not configured"}
+                      </Mono>
+                    </Row>
+                    <Row label="Stream script">
+                      <Mono wrap="any" className="text-[12px] text-mute">
+                        {streams?.address ?? "reading"}
+                      </Mono>
+                    </Row>
+                  </div>
+
+                  {stored && stored.network !== network ? (
+                    <div className="mt-3">
+                      <Note tone="accent">
+                        This browser holds a treasury recorded on {stored.network}, and this build
+                        reads {network}. Connect the same network to act on it.
+                      </Note>
+                    </div>
+                  ) : null}
+                </>
+              ) : (
+                <div className="border border-rule bg-ink-900">
+                  <div className="border-b border-rule px-4 py-3">
+                    <div className="font-mono text-[12px] uppercase tracking-[0.12em] text-paper">
+                      No treasury recorded in this browser
+                    </div>
+                    <p className="mt-1.5 max-w-[64ch] text-[13px] leading-[1.5] text-mute">
+                      A smart wallet is derived from two spent seeds, so the console cannot rebuild
+                      one from an address. Create it here, in this browser, and it stays here.
+                    </p>
+                  </div>
+                  <div className="px-4 py-4">
+                    <div className="mb-2 flex items-baseline justify-between">
+                      <span className="font-mono text-micro uppercase text-faint">
+                        One-shot seeds, read from the owner wallet
+                      </span>
+                      <span className="font-mono text-micro uppercase text-faint">
+                        {seeds === null ? "no wallet" : `${seeds.length} spendable`}
+                      </span>
+                    </div>
+                    {seeds === null ? (
+                      <p className="text-[13px] leading-[1.5] text-mute">
+                        Connect the owner wallet to list its UTxOs. Creating a treasury spends the two
+                        largest ones.
+                      </p>
+                    ) : seeds.length < 2 ? (
+                      <p className="text-[13px] leading-[1.5] text-mute">
+                        This wallet has {seeds.length} UTxO of at least 6 ADA. Two are needed: each
+                        one-shot mint consumes its own input.
+                      </p>
+                    ) : (
+                      <div className="space-y-1">
+                        {seeds.slice(0, 2).map((utxo, index) => (
+                          <div
+                            key={`${utxo.input.txHash}#${utxo.input.outputIndex}`}
+                            className="grid grid-cols-[16px_minmax(0,1fr)_auto] items-baseline gap-3 font-mono text-[11px]"
+                          >
+                            <span className="text-accent">{index + 1}</span>
+                            <Mono className="text-mute">
+                              {short(utxo.input.txHash, 16, 6)}#{utxo.input.outputIndex}
+                            </Mono>
+                            <span className="tabular-nums text-paper">{adaWithUnit(lovelaceOf(utxo))}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {seedError ? <Note tone="accent">{seedError}</Note> : null}
+                    <div className="mt-4 flex flex-wrap items-center gap-3">
+                      <Button
+                        variant="primary"
+                        onClick={() => void onCreateTreasury()}
+                        disabled={!owner || seeds === null || seeds.length < 2 || busy !== null}
+                      >
+                        {busy === "create" ? "Signing" : "Create treasury"}
+                      </Button>
+                      <span className="text-[12px] leading-[1.4] text-faint">
+                        {owner
+                          ? "One transaction: mints the wallet NFT and launches the settings UTxO."
+                          : "Connect the owner wallet to sign it."}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* 02 streams */}
+            <section className="pb-9">
+              <SectionHead
+                index="02"
+                title="Allowance streams"
+                aside={
+                  streams ? (
+                    <Tag tone={streams.streams.length > 0 ? "accent" : "muted"}>
+                      {streams.streams.length} live
+                    </Tag>
+                  ) : null
+                }
+                note="Each stream is a linear vesting UTxO locked at one fixed script address. The agent can claim what has vested by now and nothing else: the datum is immutable, so this page cannot speed it up and neither can the owner."
+              />
+
+              {streams && streams.streams.length === 0 ? (
+                <p className="border-t border-rule pt-3 text-[13px] leading-[1.5] text-mute">
+                  Nothing is locked at the vesting script on {network}. Open a stream from the panel
+                  on the right, and it appears here after the second transaction lands.
+                </p>
+              ) : null}
+
+              {streams && streams.streams.length > 0 ? (
+                <div>
+                  <div
+                    className={`${STREAM_COLS} border-b border-rule pb-2 font-mono text-micro uppercase text-faint`}
+                  >
+                    <span>agent</span>
+                    <span className="text-right">total</span>
+                    <span className="text-right">vested</span>
+                    <span className="text-right">locked</span>
+                    <span className="text-right">action</span>
+                  </div>
+                  {streams.streams.map((stream) => (
+                    <StreamRow
+                      key={`${stream.utxo.input.txHash}#${stream.utxo.input.outputIndex}`}
+                      stream={stream}
+                      now={now}
+                      agent={agent}
+                      owner={owner}
+                      busy={busy}
+                      onClaim={onClaim}
+                      onRecover={onRecover}
+                    />
+                  ))}
+                </div>
+              ) : null}
+
+              {streams && streams.unreadable > 0 ? (
+                <div className="mt-3">
+                  <Note>
+                    {streams.unreadable} UTxO at this script did not decode as a vesting datum, so it
+                    is not listed.
+                  </Note>
+                </div>
+              ) : null}
+            </section>
+
+            {/* 03 freeze */}
+            <section className="pb-10">
+              <SectionHead
+                index="03"
+                title="Freeze future drips"
+                aside={config ? <Tag tone="muted">{treasury?.open ? "available" : "closed"}</Tag> : null}
+                note="This burns the wallet NFT and returns the unallocated balance to the owner. Running streams keep their immutable time lock: you can only recover what the agent never claimed, and only after that stream's recovery time."
+              />
+
+              <div className="border-t border-rule pt-3">
+                <label className="flex items-start gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={freezeAck}
+                    onChange={(event) => setFreezeAck(event.target.checked)}
+                    disabled={!config || !treasury?.open}
+                    className="mt-[3px] h-3.5 w-3.5 accent-[#5ee0c0]"
+                  />
+                  <span className="text-[12px] leading-[1.5] text-mute">
+                    I understand the treasury cannot be reopened, and that a running stream keeps its
+                    schedule.
+                  </span>
+                </label>
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <Button
+                    variant="warn"
+                    onClick={() => void onFreeze()}
+                    disabled={!canFreeze || busy !== null}
+                  >
+                    {busy === "freeze" ? "Signing" : "Freeze Future Drips"}
+                  </Button>
+                  <span className="text-[12px] leading-[1.4] text-faint">
+                    {!config
+                      ? "No treasury to freeze."
+                      : !treasury?.open
+                        ? "The treasury UTxO is gone: already frozen, or never funded."
+                        : !owner
+                          ? "Connect the admin wallet to sign."
+                          : !ownerIsAdmin
+                            ? "This wallet is not the admin."
+                            : !freezeAck
+                              ? "Tick the box first."
+                              : "Irreversible. The next transaction closes the wallet."}
+                  </span>
+                </div>
+              </div>
+            </section>
+          </main>
+
+          {/* ------------------------------------------------ right rail */}
+          <aside className="min-w-0 border-t border-rule pb-10 pt-7 lg:col-span-2 lg:border-t-0 xl:col-span-1 xl:border-l xl:border-t-0 xl:pl-7">
+            <div className="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-2 xl:grid-cols-1">
+              <div>
+                <SectionHead index="A" title="Deposit" />
+                <div className="space-y-2.5">
+                  <Field
+                    id="deposit"
+                    label="Amount"
+                    unit="ADA"
+                    value={depositAmount}
+                    onChange={(event) => setDepositAmount(event.target.value)}
+                    inputMode="decimal"
+                    placeholder="10"
+                  />
+                  <Button
+                    className="w-full"
+                    onClick={() => void onDeposit()}
+                    disabled={!config || !owner || busy !== null}
+                  >
+                    {busy === "deposit" ? "Signing" : `Deposit ${depositAmount || "0"} ADA`}
+                  </Button>
+                  <p className="text-[11px] leading-[1.5] text-faint">
+                    Funds the treasury UTxO. Deposits are open: receiving needs no member signature.
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <SectionHead index="B" title="Open a stream" />
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <Field
+                      id="daily"
+                      label="Per day"
+                      unit="ADA"
+                      value={daily}
+                      onChange={(event) => setDaily(event.target.value)}
+                      inputMode="decimal"
+                    />
+                    <Field
+                      id="days"
+                      label="Days"
+                      unit="d"
+                      value={days}
+                      onChange={(event) => setDays(event.target.value)}
+                      inputMode="numeric"
+                    />
+                  </div>
+                  <Field
+                    id="agent"
+                    label="Agent key hash"
+                    value={agentHash}
+                    onChange={(event) => setAgentHashInput(event.target.value)}
+                    placeholder="56 hex characters"
+                    spellCheck={false}
+                  />
+                  <Button
+                    className="w-full"
+                    onClick={() => void onOpenStream()}
+                    disabled={!config || !owner || busy !== null}
+                  >
+                    {busy === "stream" ? "Signing" : "Allocate and lock"}
+                  </Button>
+                  <p className="text-[11px] leading-[1.5] text-faint">
+                    Two transactions, both signed by the owner: the treasury pays the budget out, then
+                    it is locked into vesting for the agent. The total is{" "}
+                    <span className="font-mono tabular-nums text-mute">
+                      {safeTotal(daily, days)}
+                    </span>
+                    .
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <SectionHead index="C" title="Watch a treasury" />
+                <div className="space-y-2.5">
+                  <Field
+                    id="watch"
+                    label="Address"
+                    value={watchInput}
+                    onChange={(event) => setWatchInput(event.target.value)}
+                    placeholder="addr_test1..."
+                    spellCheck={false}
+                  />
+                  <div className="flex gap-2">
+                    <Button
+                      className="flex-1"
+                      onClick={() => setWatchAddress(watchInput.trim())}
+                      disabled={watchInput.trim().length === 0}
+                    >
+                      Read only
+                    </Button>
+                    <Button
+                      onClick={() => {
+                        setWatchInput("");
+                        setWatchAddress(stored?.address ?? "");
+                      }}
+                      disabled={watchAddress.length === 0}
+                    >
+                      Clear
+                    </Button>
+                  </div>
+                  <p className="text-[11px] leading-[1.5] text-faint">
+                    Reads a treasury you did not create in this browser. Reading needs no key, acting
+                    on it does.
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <SectionHead index="D" title="Activity" aside={activity.length > 0 ? `${activity.length}` : undefined} />
+                {activity.length === 0 ? (
+                  <p className="text-[11px] leading-[1.5] text-faint">
+                    Transactions you sign in this browser are listed here, with their hash.
+                  </p>
+                ) : (
+                  <ol className="space-y-2">
+                    {activity.slice(0, 8).map((entry) => (
+                      <li key={`${entry.hash}-${entry.at}`} className="border-t border-rule pt-1.5">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-paper">
+                            {entry.label}
+                          </span>
+                          <span className="font-mono text-[10px] tabular-nums text-faint">
+                            {new Date(entry.at).toISOString().slice(11, 19)}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-[11px] leading-[1.4] text-mute">{entry.detail}</div>
+                        <div className="mt-0.5 font-mono text-[10px] text-faint">
+                          <Mono>{short(entry.hash, 12, 8)}</Mono>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+
+      <footer className="border-t border-rule">
+        <div className="mx-auto flex max-w-shell flex-col gap-1 px-5 py-5 font-mono text-[10px] uppercase tracking-[0.12em] text-faint sm:flex-row sm:items-center sm:justify-between lg:px-8">
+          <span>
+            {network} · smart wallet + linear vesting, from the pinned contracts-library blueprint
+          </span>
+          <span>no keys on a server · your wallet signs every transaction</span>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Pieces                                                             */
+/* ------------------------------------------------------------------ */
+
+function ReadLine({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="grid grid-cols-[64px_minmax(0,1fr)] items-baseline gap-2">
+      <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-faint">{label}</span>
+      <span className="truncate font-mono text-[11px] text-mute" title={value}>
+        {value}
+      </span>
+    </div>
+  );
+}
+
+function StreamRow({
+  stream,
+  now,
+  agent,
+  owner,
+  busy,
+  onClaim,
+  onRecover,
+}: {
+  stream: LiveStream;
+  now: number;
+  agent: Connection | null;
+  owner: Connection | null;
+  busy: string | null;
+  onClaim: (stream: LiveStream) => Promise<void>;
+  onRecover: (stream: LiveStream) => Promise<void>;
+}) {
+  const { datum, utxo } = stream;
+  const state = allowanceState(datum, now);
+  const progress = share(state.vested, state.total);
+  const recoverable = now >= datum.recoveryTime;
+  const isAgent = agent !== null && agent.vkh === datum.beneficiary.hash;
+  const isLocker = owner !== null && owner.vkh === datum.locker.hash;
+  const asset = datum.vesting[0];
+
+  const action = recoverable
+    ? {
+        label: busy === "recover" ? "Signing" : `Recover ${adaWithUnit(state.locked)}`,
+        disabled: !isLocker || busy !== null,
+        onClick: () => void onRecover(stream),
+        reason: isLocker ? null : "needs the owner wallet",
+      }
+    : {
+        label:
+          busy === "claim"
+            ? "Signing"
+            : state.vested > 0n
+              ? `Claim ${adaWithUnit(state.vested)}`
+              : "Nothing vested yet",
+        disabled: !isAgent || state.vested === 0n || busy !== null,
+        onClick: () => void onClaim(stream),
+        reason: isAgent ? null : "needs the agent wallet",
+      };
+
+  return (
+    <div className="border-b border-rule py-3.5">
+      <div className={STREAM_COLS}>
+        <div className="min-w-0">
+          <Mono className="text-[12px] text-paper">{short(datum.beneficiary.hash, 14, 8)}</Mono>
+          <div className="mt-0.5 font-mono text-micro uppercase text-faint">
+            {datum.beneficiary.kind === "key" ? "beneficiary key" : "beneficiary script"}
+          </div>
+        </div>
+        <div className="text-right font-mono text-[12px] tabular-nums text-paper">
+          {asset ? `${ada(state.total)} ${assetLabel(asset.policyId, asset.assetName)}` : "0.00"}
+        </div>
+        <div className="text-right font-mono text-[12px] tabular-nums text-accent">
+          {ada(state.vested)}
+        </div>
+        <div className="text-right font-mono text-[12px] tabular-nums text-mute">
+          {ada(state.locked)}
+        </div>
+        <div className="flex justify-end">
+          <Button onClick={action.onClick} disabled={action.disabled} title={action.reason ?? undefined}>
+            {action.label}
+          </Button>
+        </div>
+      </div>
+
+      <div className="mt-2.5 grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <Meter value={progress} />
+        <span className="font-mono text-[10px] uppercase tabular-nums text-faint">
+          {percent(progress)} vested
+        </span>
+      </div>
+
+      <div className="mt-1.5 flex flex-wrap gap-x-5 gap-y-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-faint">
+        <span>starts {isoUtc(datum.startTime)}</span>
+        <span>ends {isoUtc(datum.endTime)}</span>
+        <span>
+          owner recovery {isoUtc(datum.recoveryTime)} ({until(datum.recoveryTime, now)})
+        </span>
+        <span title={`${utxo.input.txHash}#${utxo.input.outputIndex}`}>
+          utxo {short(utxo.input.txHash, 8, 6)}#{utxo.input.outputIndex}
+        </span>
+        {action.reason ? <span className="text-mute">claim {action.reason}</span> : null}
+      </div>
+    </div>
+  );
+}
+
+/** The total a form will lock, or a dash while the fields are not numbers. */
+function safeTotal(daily: string, days: string): string {
+  try {
+    const perDay = parseAda(daily);
+    const count = Number(days);
+    if (!Number.isInteger(count) || count < 1) return "not set";
+    return `${ada(perDay * BigInt(count))} ADA`;
+  } catch {
+    return "not set";
+  }
+}
