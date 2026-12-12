@@ -84,7 +84,17 @@ Requires Docker. See `infra/README.md` for the `just` targets.
 
 ## The worked example
 
-Every generated project ships the **same** worked example — a **gift card**: a one-shot minting policy that mints a unique token gated by a specific UTxO, plus a `redeem` validator that releases a locked gift when the token is burned. On- and off-chain sides share the same parameter ABI through the blueprint, which is why the project builds and its tests pass out of the box. Use it as the template for real logic; replace it, don't accrete around it. Its human-readable specification, when present, is under [`spec/`](spec/).
+## The protocol in this repo
+
+There is **no worked example to extend**: v1 uses the upstream `smart_wallet`
+(treasury) and `linear_vesting` (agent allowance) from
+input-output-hk/contracts-library, pinned in `contracts/plutus.json`. `on-chain/`
+reproduces that blueprint; `off-chain/src/vault.ts` and
+`off-chain/src/allowance.ts` are the builders. The protocol's intent, actors,
+transactions and invariants are in [`spec/asimov-vault.md`](spec/asimov-vault.md).
+
+Do not add a local Aiken validator until v2: the point of v1 is that no
+unaudited contract of ours sits between a user and their funds.
 
 ## Cardano knowledge: use cardano-dev-skills
 
