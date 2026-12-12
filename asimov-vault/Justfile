@@ -71,6 +71,23 @@ frontend:
     @echo '{{BOLD + CYAN}}▶ web · dev server{{NORMAL}}'
     @just -f apps/web/Justfile dev
 
+# The whole story on a running devnet, in order: create the treasury, open a
+# stream, have the agent claim, then run the bot both ways. This is the sequence
+# the demo video follows.
+demo:
+    @echo '{{BOLD + CYAN}}▶ 1/5 treasury{{NORMAL}}'
+    @just -f packages/sdk/Justfile vault
+    @echo '{{BOLD + CYAN}}▶ 2/5 allowance stream{{NORMAL}}'
+    @just -f packages/sdk/Justfile stream 10 3
+    @echo '{{BOLD + CYAN}}▶ 3/5 the agent claims what vested{{NORMAL}}'
+    @just -f packages/sdk/Justfile claim
+    @echo '{{BOLD + CYAN}}▶ 4/5 bot, legitimate spend{{NORMAL}}'
+    @just -f examples/langgraph-bot/Justfile legit
+    @echo '{{BOLD + CYAN}}▶ 5/5 bot, injected overspend{{NORMAL}}'
+    @just -f examples/langgraph-bot/Justfile injected
+    @echo '{{BOLD + CYAN}}▶ state{{NORMAL}}'
+    @just -f packages/sdk/Justfile status
+
 # Deploy the treasury to Preprod and record the addresses, script hashes and the
 # tUSDM policy id in DEPLOYMENT.md. Needs a funded owner key and a provider key.
 deploy-preprod:
