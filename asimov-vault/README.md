@@ -59,7 +59,7 @@ Everything runs through `just`. These are the targets, exactly:
 ```bash
 just build                    # pin the blueprint, install dependencies, compile every package
 just test                     # unit tests, the blueprint drift check, and the Yaci end-to-end flow
-just frontend                 # the dashboard on http://localhost:3000
+just frontend                 # landing at / and the console at /app, on :3000
 just mint-tusdm 1000          # mint 1000 mock tUSDM and print its policy id
 just deploy-preprod           # deploy to Preprod and write DEPLOYMENT.md
 

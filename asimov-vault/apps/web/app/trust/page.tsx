@@ -20,7 +20,7 @@ export default function TrustPage() {
             <span className="hidden text-[12px] text-faint sm:block">Trust model</span>
           </div>
           <Link
-            href="/"
+            href="/app"
             className="font-mono text-[10px] uppercase tracking-[0.14em] text-mute transition-colors hover:text-paper"
           >
             Back to console

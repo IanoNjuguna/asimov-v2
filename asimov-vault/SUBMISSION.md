@@ -31,8 +31,9 @@ just frontend                    # dashboard against Preprod
 
 **0:00 to 0:12, the problem.** Say it plainly: an agent with a key is an agent
 with your money. Prompt injection is not a hypothetical, and a spending limit in a
-prompt is a suggestion. Show the dashboard's roles panel: owner wallet, agent
-wallet, and the line that the agent is never a member.
+prompt is a suggestion. Open on the landing page at `/`, whose headline is the
+whole claim, then click through to the console at `/app` and show the roles panel:
+owner wallet, agent wallet, and the line that the agent is never a member.
 
 **0:12 to 0:30, the treasury.** `just -f packages/sdk/Justfile vault`. Point at
 the two addresses it prints: the smart wallet (funds behind a 1-of-1 floor) and
