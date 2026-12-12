@@ -144,7 +144,13 @@ describe.skipIf(!hasDevnet)("vault and allowance on a devnet", () => {
       utxos = await spendable();
       if (utxos.length === 0) await new Promise((resolve) => setTimeout(resolve, 2_000));
     }
-    if (utxos.length === 0) throw new Error("The owner wallet was never funded");
+    if (utxos.length === 0) {
+      throw new Error(
+        "The owner wallet was never funded: the faucet accepted nothing. A devnet that was " +
+          "interrupted answers status:false while its API still looks healthy, so restart it " +
+          "(just -f devnet/Justfile clean, then dev) rather than suspecting the wallet.",
+      );
+    }
 
     // Two one-shot mints need two seeds, and the faucet pays one UTxO per call,
     // so split what it gave us rather than asking again.
