@@ -88,10 +88,22 @@ function message(error: unknown): string {
 const STREAM_COLS =
   "grid grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,0.85fr)_minmax(0,0.85fr)_auto] items-baseline gap-x-4";
 
+/** The console's three pages. One job each, and the rail is the only way between. */
+type View = "treasury" | "streams" | "agent";
+
+const NAV: { view: View; label: string }[] = [
+  { view: "treasury", label: "Treasury" },
+  { view: "streams", label: "Streams" },
+  { view: "agent", label: "Agent" },
+];
+
 export function Console() {
   const setting = providerSetting();
 
   const [wallets, setWallets] = useState<WalletOption[]>([]);
+  // One page at a time: the rail is the only navigation, so a screen is the only
+  // thing on it. Kept in the hash so a reload lands where you left.
+  const [view, setView] = useState<View>("treasury");
   const [owner, setOwner] = useState<Connection | null>(null);
   const [agent, setAgent] = useState<Connection | null>(null);
   const [connecting, setConnecting] = useState<"owner" | "agent" | null>(null);
@@ -186,6 +198,23 @@ export function Console() {
       timers.forEach((timer) => window.clearTimeout(timer));
     };
   }, [connect]);
+
+  // The page lives in the hash: reload keeps it, and a link can point at it.
+  useEffect(() => {
+    const read = () => {
+      const raw = window.location.hash.replace("#", "");
+      if (raw === "treasury" || raw === "streams" || raw === "agent") setView(raw);
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+
+  useEffect(() => {
+    if (window.location.hash !== `#${view}`) {
+      window.history.replaceState(null, "", `#${view}`);
+    }
+  }, [view]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -518,9 +547,10 @@ export function Console() {
   // falling back to the newest stream so the copy can name what is missing.
   const demoStream = useMemo(() => {
     const list = streams?.streams ?? [];
-    if (list.length === 0) return null;
-    const mine = agent ? list.find((entry) => entry.datum.beneficiary.hash === agent.vkh) : undefined;
-    return mine ?? list[0];
+    // The vesting script is shared, so the list can hold other people's streams.
+    // The demo only ever acts on one the connected agent can actually sign for.
+    if (!agent) return null;
+    return list.find((entry) => entry.datum.beneficiary.hash === agent.vkh) ?? null;
   }, [streams, agent]);
   const demoState = demoStream ? allowanceState(demoStream.datum, now) : null;
   const demoAsset = demoStream?.datum.vesting[0] ?? null;
@@ -528,7 +558,7 @@ export function Console() {
     demoStream !== null && agent !== null && agent.vkh === demoStream.datum.beneficiary.hash;
 
   const demoClaimReason = !demoStream
-    ? "No stream to claim from: open one in panel B first."
+    ? "No stream for this agent yet: open one on the Streams page first."
     : !agent
       ? "Connect the agent wallet to sign the claim."
       : !demoIsBeneficiary
@@ -583,13 +613,26 @@ export function Console() {
           {/* ------------------------------------------------ left rail */}
           <aside className="lg:border-r lg:border-rule lg:pr-7">
             <div className="space-y-6 py-7 lg:sticky lg:top-14">
-              <nav className="space-y-1">
-                <span className="block border-l-2 border-accent pl-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-paper">
-                  Console
-                </span>
+              <nav className="space-y-0.5">
+                {NAV.map((item) => (
+                  <button
+                    key={item.view}
+                    type="button"
+                    onClick={() => setView(item.view)}
+                    aria-current={view === item.view ? "page" : undefined}
+                    className={[
+                      "flex w-full items-baseline justify-between border-l-2 py-1 pl-2.5 text-left font-mono text-[11px] uppercase tracking-[0.14em] transition-colors",
+                      view === item.view
+                        ? "border-accent text-paper"
+                        : "border-transparent text-faint hover:text-paper",
+                    ].join(" ")}
+                  >
+                    <span>{item.label}</span>
+                  </button>
+                ))}
                 <Link
                   href="/trust"
-                  className="block border-l-2 border-transparent pl-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-faint transition-colors hover:text-paper"
+                  className="mt-1 block border-l-2 border-transparent py-1 pl-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-faint transition-colors hover:text-paper"
                 >
                   Trust model
                 </Link>
@@ -688,6 +731,7 @@ export function Console() {
             ) : null}
 
             {/* 01 treasury */}
+            {view === "treasury" ? (
             <section className="pb-9">
               <SectionHead
                 index="01"
@@ -859,7 +903,10 @@ export function Console() {
               )}
             </section>
 
+            ) : null}
+
             {/* 02 streams */}
+            {view === "streams" ? (
             <section className="pb-9">
               <SectionHead
                 index="02"
@@ -926,6 +973,18 @@ export function Console() {
                   </Note>
                 </div>
               ) : null}
+
+            </section>
+            ) : null}
+
+            {/* agent: the demonstration alone on its page, because it is the argument */}
+            {view === "agent" ? (
+            <section className="pb-9">
+              <SectionHead
+                index="03"
+                title="Can the agent overspend?"
+                note="Two runs against this treasury: one the schedule allows, and one a prompt-injected instruction to send more. The second is refused by the validator, not by the bot."
+              />
 
               {/* the demonstration: one claim the schedule allows, one it must refuse */}
               <div className="mt-6 border border-rule bg-ink-900">
@@ -1029,12 +1088,31 @@ export function Console() {
                   )}
                 </div>
               </div>
-            </section>
 
-            {/* 03 freeze */}
+              {/* What the two runs actually establish, in the words a judge can check. */}
+              <div className="mt-5 border-t border-rule pt-4">
+                <div className="font-mono text-micro uppercase text-accent">What the two runs prove</div>
+                <ol className="mt-2 space-y-2">
+                  {[
+                    "The agent is never a member of the smart wallet. It holds one vesting beneficiary key, so a claim is the only transaction it can start.",
+                    "The schedule lives in the UTxO's datum, not in this page or in the bot. Neither the owner nor the agent can make the drip arrive sooner.",
+                    "The forged run is refused by linear_vesting on chain, with the same script hash every deployment shares. The bot's own check is not what stops it.",
+                  ].map((line, index) => (
+                    <li key={line} className="grid grid-cols-[18px_minmax(0,1fr)] items-baseline gap-2">
+                      <span className="font-mono text-[10px] tabular-nums text-faint">0{index + 1}</span>
+                      <span className="text-[12px] leading-[1.55] text-mute">{line}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            </section>
+            ) : null}
+
+            {/* 04 freeze */}
+            {view === "streams" ? (
             <section id="panel-freeze" className="scroll-mt-20 pb-10">
               <SectionHead
-                index="03"
+                index="04"
                 title="Freeze future drips"
                 aside={config ? <Tag tone="muted">{treasury?.open ? "available" : "closed"}</Tag> : null}
                 note="This burns the wallet NFT and returns the unallocated balance to the owner. Running streams keep their immutable time lock: you can only recover what the agent never claimed, and only after that stream's recovery time."
@@ -1078,11 +1156,13 @@ export function Console() {
                 </div>
               </div>
             </section>
+            ) : null}
           </main>
 
           {/* ------------------------------------------------ right rail */}
           <aside className="min-w-0 border-t border-rule pb-10 pt-7 lg:col-span-2 lg:border-t-0 xl:col-span-1 xl:border-l xl:border-t-0 xl:pl-7">
             <div className="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-2 xl:grid-cols-1">
+              {view === "treasury" ? (
               <div id="panel-deposit" className="scroll-mt-20">
                 <SectionHead index="A" title="Deposit" />
                 <div className="space-y-2.5">
@@ -1108,9 +1188,12 @@ export function Console() {
                 </div>
               </div>
 
+              ) : null}
+
+              {view === "agent" ? (
               <div>
                 <SectionHead
-                  index="A2"
+                  index="B"
                   title="Mint tUSDM"
                   aside={
                     minted ? <Tag tone="accent">minted</Tag> : <Tag>test funds</Tag>
@@ -1154,8 +1237,11 @@ export function Console() {
                 </div>
               </div>
 
+              ) : null}
+
+              {view === "streams" ? (
               <div id="panel-stream" className="scroll-mt-20">
-                <SectionHead index="B" title="Open a stream" />
+                <SectionHead index="A" title="Open a stream" />
                 <div className="space-y-2.5">
                   <div className="grid grid-cols-2 gap-2.5">
                     <Field
@@ -1201,8 +1287,11 @@ export function Console() {
                 </div>
               </div>
 
+              ) : null}
+
+              {view === "treasury" ? (
               <div>
-                <SectionHead index="C" title="Watch a treasury" />
+                <SectionHead index="B" title="Watch a treasury" />
                 <div className="space-y-2.5">
                   <Field
                     id="watch"
@@ -1237,8 +1326,11 @@ export function Console() {
                 </div>
               </div>
 
+              ) : null}
+
+              {view === "treasury" ? (
               <div>
-                <SectionHead index="D" title="Activity" aside={activity.length > 0 ? `${activity.length}` : undefined} />
+                <SectionHead index="C" title="Activity" aside={activity.length > 0 ? `${activity.length}` : undefined} />
                 {activity.length === 0 ? (
                   <p className="text-[11px] leading-[1.5] text-faint">
                     Transactions you sign in this browser are listed here, with their hash.
@@ -1264,6 +1356,7 @@ export function Console() {
                   </ol>
                 )}
               </div>
+              ) : null}
             </div>
           </aside>
         </div>
