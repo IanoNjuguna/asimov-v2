@@ -68,6 +68,7 @@ import {
 } from "@/lib/wallet";
 
 import { WalletSlot } from "./wallet-slot";
+import { ConnectModal, WalletButton } from "./connect-modal";
 import { Button, Dot, Field, Mono, Note, Row, SectionHead, SplitBar, Tag } from "./ui";
 
 type ReadState =
@@ -115,6 +116,7 @@ export function Console() {
   // One page at a time: the rail is the only navigation, so a screen is the only
   // thing on it. Kept in the hash so a reload lands where you left.
   const [view, setView] = useState<View>("treasury");
+  const [connectOpen, setConnectOpen] = useState(false);
   const [owner, setOwner] = useState<Connection | null>(null);
   const [agent, setAgent] = useState<Connection | null>(null);
   const [connecting, setConnecting] = useState<"owner" | "agent" | null>(null);
@@ -186,7 +188,7 @@ export function Console() {
   }, [owner, agent]);
 
   const connect = useCallback(
-    async (role: "owner" | "agent", id: string, silent = false) => {
+    async (role: "owner" | "agent", id: string, silent = false): Promise<boolean> => {
       setConnecting(role);
       setConnectError(null);
       try {
@@ -206,7 +208,7 @@ export function Console() {
                     `Switch it to Preprod before signing.`,
             );
           }
-          return;
+          return false;
         }
 
         const other = role === "owner" ? roles.current.agent : roles.current.owner;
@@ -217,14 +219,16 @@ export function Console() {
                 `They have to be different keys, or the agent would be a member.`,
             );
           }
-          return;
+          return false;
         }
 
         if (role === "owner") setOwner(connection);
         else setAgent(connection);
         saveWallets({ ...loadWallets(), [role]: id });
+        return true;
       } catch (error) {
         if (!silent) setConnectError(message(error));
+        return false;
       } finally {
         setConnecting(null);
       }
@@ -691,9 +695,10 @@ export function Console() {
                   ? "no source"
                   : setting.label}
             </span>
-            <Link href="/trust" className="text-mute transition-colors hover:text-paper">
+            <Link href="/trust" className="hidden text-mute transition-colors hover:text-paper sm:inline">
               Trust model
             </Link>
+            <WalletButton connection={owner} onClick={() => setConnectOpen(true)} />
           </div>
         </div>
       </header>
@@ -1026,16 +1031,11 @@ export function Console() {
                     )}
                     {seedError ? <Note tone="accent">{seedError}</Note> : null}
                     <div className="mt-4 flex flex-wrap items-center gap-3">
-                      <Button
-                        variant="primary"
-                        onClick={() => void onCreateTreasury()}
-                        disabled={!owner || seeds === null || seeds.length < 2 || busy !== null}
-                      >
-                        {busy === "create" ? "Signing" : "Create treasury"}
-                      </Button>
+                      {/* The button lives in the next-step card above; this card
+                          exists to show what it will spend. */}
                       <span className="text-[12px] leading-[1.4] text-faint">
                         {owner
-                          ? "One transaction: mints the wallet NFT and launches the settings UTxO."
+                          ? "The next step above signs it: one transaction, the wallet NFT and the settings UTxO."
                           : "Connect the owner wallet to sign it."}
                       </span>
                     </div>
@@ -1705,6 +1705,26 @@ export function Console() {
           )}
         </div>
       </div>
+
+      <ConnectModal
+        open={connectOpen}
+        wallets={wallets}
+        connection={owner}
+        busy={connecting === "owner"}
+        error={connectError}
+        onClose={() => setConnectOpen(false)}
+        onPick={(id) => {
+          // Stay open when it fails: the reason belongs next to the list.
+          void connect("owner", id).then((connected) => {
+            if (connected) setConnectOpen(false);
+          });
+        }}
+        onDisconnect={() => {
+          setOwner(null);
+          saveWallets({ ...loadWallets(), owner: undefined });
+          setConnectOpen(false);
+        }}
+      />
 
       {/* Mobile navigation: thumb reach, four pages, same state as the rail. */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-rule bg-ink-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm lg:hidden">
