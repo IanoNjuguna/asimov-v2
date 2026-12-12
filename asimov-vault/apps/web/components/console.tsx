@@ -747,7 +747,121 @@ export function Console() {
                 }
               />
 
-              {config || treasury ? (
+              {/* The demo has an order. Say which step is next rather than leaving a
+                  page of disabled buttons and expecting the visitor to infer it. */}
+              {(() => {
+                const steps = [
+                  {
+                    key: "wallet",
+                    done: owner !== null,
+                    title: "Connect the owner wallet",
+                    body: "It signs every treasury transaction. The agent never gets this key.",
+                  },
+                  {
+                    key: "treasury",
+                    done: config !== null,
+                    title: "Create the treasury",
+                    body: "One transaction: mints the wallet NFT and launches the settings UTxO.",
+                  },
+                  {
+                    key: "funds",
+                    done: treasury !== null && treasury.balance > 0n,
+                    title: "Deposit into it",
+                    body: "A treasury with no funds has nothing to pay an allowance from.",
+                  },
+                  {
+                    key: "token",
+                    done: minted !== null,
+                    title: "Mint tUSDM",
+                    body: "The demo stablecoin a stream pays, under a native script over your own key.",
+                  },
+                  {
+                    key: "agent",
+                    done: agent !== null,
+                    title: "Set the agent key",
+                    body: "The key a stream pays. This browser can mint one for you.",
+                  },
+                  {
+                    key: "stream",
+                    done: (streams?.streams.length ?? 0) > 0,
+                    title: "Open a stream",
+                    body: "Lock a budget and let it unlock over time to the agent key.",
+                  },
+                ];
+                const doneCount = steps.filter((step) => step.done).length;
+                const next = steps.find((step) => !step.done);
+                if (!next) return null;
+
+                return (
+                  <div className="mb-6 rounded-sm border border-rule2 bg-ink-900 px-4 py-3.5">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-[12px] text-faint">Next step</span>
+                      <span className="text-[12px] tabular-nums text-faint">
+                        {doneCount} of {steps.length} done
+                      </span>
+                    </div>
+                    <div className="mt-1 text-[15px] font-medium text-paper">{next.title}</div>
+                    <p className="mt-1 max-w-[60ch] text-[13px] leading-[1.55] text-mute">
+                      {next.body}
+                    </p>
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      {next.key === "wallet" ? (
+                        wallets.length > 0 ? (
+                          wallets.map((wallet) => (
+                            <Button
+                              key={wallet.id}
+                              variant="primary"
+                              onClick={() => void connect("owner", wallet.id)}
+                              disabled={connecting !== null}
+                            >
+                              Connect {wallet.name}
+                            </Button>
+                          ))
+                        ) : (
+                          <a
+                            href="https://www.lace.io"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[13px] text-accentlite underline underline-offset-2"
+                          >
+                            Install Lace, then reload
+                          </a>
+                        )
+                      ) : next.key === "treasury" ? (
+                        <Button
+                          variant="primary"
+                          onClick={() => void onCreateTreasury()}
+                          disabled={!owner || seeds === null || seeds.length < 2 || busy !== null}
+                        >
+                          {busy === "create" ? "Signing" : "Create treasury"}
+                        </Button>
+                      ) : next.key === "funds" ? (
+                        <Button variant="primary" onClick={() => jumpTo("panel-deposit")}>
+                          Deposit
+                        </Button>
+                      ) : next.key === "token" ? (
+                        <Button
+                          variant="primary"
+                          onClick={() => void onMintTUSDM()}
+                          disabled={!owner || busy !== null}
+                        >
+                          {busy === "mint" ? "Signing" : "Mint 1,000 tUSDM"}
+                        </Button>
+                      ) : next.key === "agent" ? (
+                        <Button variant="primary" onClick={() => setView("keys")}>
+                          Go to keys
+                        </Button>
+                      ) : (
+                        <Button variant="primary" onClick={() => setView("streams")}>
+                          Go to streams
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {!config && !owner ? null : config || treasury ? (
                 <>
                   <div className="grid grid-cols-1 items-end gap-6 border-b border-rule pb-5 sm:grid-cols-[minmax(0,1fr)_auto]">
                     <div>
@@ -1381,12 +1495,9 @@ export function Console() {
                     // missing and offer the one action that fixes it.
                     <div className="space-y-2.5">
                       <p className="text-[13px] leading-[1.55] text-mute">
-                        There is no treasury in this browser to pay into. A deposit funds an
-                        existing smart wallet, so create one first.
+                        Nothing to pay into yet. A deposit funds an existing smart wallet, so the
+                        treasury above has to exist first.
                       </p>
-                      <Button className="w-full" onClick={() => setView("treasury")}>
-                        Go to the treasury
-                      </Button>
                     </div>
                   ) : (
                     <>
