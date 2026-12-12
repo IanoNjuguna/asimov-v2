@@ -11,6 +11,7 @@ import {
   createVault,
   freezeFutureDrips,
   fundVault,
+  mintMockTUSDM,
   reclaimUnclaimed,
   settingsFor,
   vaultAddress,
@@ -33,12 +34,15 @@ import {
   ada,
   adaWithUnit,
   assetLabel,
+  assetQuantity,
+  grouped,
   isoUtc,
   lovelaceWithUnit,
   parseAda,
   percent,
   share,
   short,
+  token,
   until,
 } from "@/lib/format";
 import {
@@ -64,6 +68,16 @@ type ReadState =
   | { status: "error"; error: string };
 
 type Flash = { tone: "ok" | "error"; text: string; hash?: string };
+
+/** The demo stablecoin: six decimals, so 1,000 tUSDM is 1,000,000,000 base units. */
+const TUSDM_DECIMALS = 1_000_000n;
+const MINT_TUSDM = 1_000n * TUSDM_DECIMALS;
+
+/** What the forged claim left behind: the chain's answer, or the unexpected yes. */
+type Refusal = { kind: "refused"; reason: string } | { kind: "accepted"; txHash: string };
+
+/** The policy id a mint printed, kept so it can be copied into the README. */
+type Minted = { policyId: string; amount: bigint; txHash: string };
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -101,6 +115,11 @@ export function Console() {
   const [days, setDays] = useState("3");
   const [agentHashInput, setAgentHashInput] = useState("");
   const [freezeAck, setFreezeAck] = useState(false);
+
+  const [minted, setMinted] = useState<Minted | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [clipboardError, setClipboardError] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
 
   const config = useMemo(() => {
     if (!stored || stored.network !== network) return null;
@@ -371,6 +390,97 @@ export function Console() {
     });
   }
 
+  /**
+   * Mint the demo stablecoin the streams can be denominated in.
+   *
+   * The policy is a one-signature native script over the owner's key, so the id
+   * is stable: the same wallet prints the same policy id on every run, which is
+   * what makes it worth recording in the README.
+   */
+  async function onMintTUSDM() {
+    if (!owner) return;
+    await run("mint", async () => {
+      const result = await mintMockTUSDM(contextFor(owner, createProvider()), { amount: MINT_TUSDM });
+      setMinted({ policyId: result.policyId, amount: result.amount, txHash: result.txHash });
+      setCopied(false);
+      setClipboardError(null);
+      log(
+        "tUSDM minted",
+        `${token(result.amount)} tUSDM to the owner wallet, policy ${result.policyId}`,
+        result.txHash,
+      );
+      setFlash({
+        tone: "ok",
+        text: `Minted ${token(result.amount)} tUSDM to this wallet. The policy id is above the button, with a copy action.`,
+        hash: result.txHash,
+      });
+    });
+  }
+
+  async function copyPolicyId(policyId: string) {
+    setClipboardError(null);
+    try {
+      await navigator.clipboard.writeText(policyId);
+      setCopied(true);
+    } catch (error) {
+      setCopied(false);
+      setClipboardError(
+        `This browser refused clipboard access (${message(error)}). Select the policy id and copy it by hand.`,
+      );
+    }
+  }
+
+  /**
+   * Sign a claim the schedule does not allow.
+   *
+   * The forgery is the caller's copy of the schedule: endTime moved into the
+   * past, so the builder is happy to claim the whole budget. The datum in the
+   * UTxO is untouched, and the validator recomputes vesting from that, so the
+   * transaction comes back refused. The refusal is shown as the chain's answer,
+   * and if it ever succeeds that is reported as a failure of this demo.
+   */
+  async function onAttemptOverspend(stream: LiveStream) {
+    if (!agent) return;
+    const at = Date.now();
+    if (at <= stream.datum.startTime) {
+      setRefusal(null);
+      setFlash({
+        tone: "error",
+        text: `This stream starts at ${isoUtc(stream.datum.startTime)}. The forgery needs a schedule that is already running.`,
+      });
+      return;
+    }
+    setRefusal(null);
+    setBusy("overspend");
+    setFlash(null);
+    try {
+      const forged = { ...stream.datum, endTime: at - 1 };
+      const result = await claimDrip(contextFor(agent, createProvider()), {
+        vestingUtxo: stream.utxo,
+        datum: forged,
+        now: at,
+      });
+      // Not expected. If the validator let this through, say so plainly.
+      log(
+        "Overspend accepted",
+        `a forged end time took the whole budget, which the validator should have refused`,
+        result.txHash,
+      );
+      setRefusal({ kind: "accepted", txHash: result.txHash });
+      await refresh();
+    } catch (error) {
+      setRefusal({ kind: "refused", reason: message(error) });
+      log(
+        "Refused on chain",
+        "a claim with a rewritten end time was refused, no transaction",
+        "no transaction",
+      );
+    } finally {
+      setBusy(null);
+    }
+  }
+
+
   /* ------------------------------------------------------------------ */
   /* Render                                                             */
   /* ------------------------------------------------------------------ */
@@ -378,6 +488,38 @@ export function Console() {
   const ownerIsAdmin = owner !== null && stored !== null && owner.vkh === stored.adminVkh;
   const canFreeze = Boolean(config && treasury?.open && ownerIsAdmin && freezeAck);
   const settingsAddress = config ? settingsFor(config).address : "";
+
+  // The bot demo acts on one stream: the newest one the agent can sign for,
+  // falling back to the newest stream so the copy can name what is missing.
+  const demoStream = useMemo(() => {
+    const list = streams?.streams ?? [];
+    if (list.length === 0) return null;
+    const mine = agent ? list.find((entry) => entry.datum.beneficiary.hash === agent.vkh) : undefined;
+    return mine ?? list[0];
+  }, [streams, agent]);
+  const demoState = demoStream ? allowanceState(demoStream.datum, now) : null;
+  const demoAsset = demoStream?.datum.vesting[0] ?? null;
+  const demoIsBeneficiary =
+    demoStream !== null && agent !== null && agent.vkh === demoStream.datum.beneficiary.hash;
+
+  const demoClaimReason = !demoStream
+    ? "No stream to claim from: open one in panel B first."
+    : !agent
+      ? "Connect the agent wallet to sign the claim."
+      : !demoIsBeneficiary
+        ? "This wallet is not the stream's beneficiary, so its claim would be refused for the wrong reason."
+        : demoState === null || demoState.vested === 0n
+          ? "Nothing has vested yet: the schedule has not unlocked any of it."
+          : "The agent signs, and only what has vested leaves the script.";
+
+  const demoOverspendReason = !demoStream
+    ? "No stream to forge."
+    : !agent
+      ? "Connect the agent wallet to sign the forged claim."
+      : !demoIsBeneficiary
+        ? "This wallet is not the stream's beneficiary: the node would reject the signature before the datum is ever read."
+        : "Reads the datum, sets its end time to now, and lets the chain answer.";
+
 
   return (
     <div className="min-h-screen">
@@ -720,6 +862,109 @@ export function Console() {
                   </Note>
                 </div>
               ) : null}
+
+              {/* the demonstration: one claim the schedule allows, one it must refuse */}
+              <div className="mt-6 border border-rule bg-ink-900">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-rule px-4 py-3">
+                  <div className="font-mono text-[12px] uppercase tracking-[0.12em] text-paper">
+                    Bot demo
+                  </div>
+                  <span className="font-mono text-micro uppercase text-faint">
+                    {demoStream
+                      ? `stream ${short(demoStream.utxo.input.txHash, 6, 4)}#${demoStream.utxo.input.outputIndex}`
+                      : "no stream"}
+                  </span>
+                </div>
+                <div className="space-y-3 px-4 py-4">
+                  <p className="max-w-[68ch] text-[13px] leading-[1.5] text-mute">
+                    The agent holds a key and nothing else. Run both claims: the first takes what the
+                    schedule allows, the second hands the builder a schedule whose end time is
+                    already past, and the validator has to refuse it.
+                  </p>
+
+                  {demoStream && demoState && demoAsset ? (
+                    <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-rule pt-3 font-mono text-[10px] uppercase tracking-[0.08em] text-faint">
+                      <span>beneficiary {short(demoStream.datum.beneficiary.hash, 10, 6)}</span>
+                      <span>
+                        vested{" "}
+                        <span className="tabular-nums text-accent">
+                          {assetQuantity(demoAsset.policyId, demoAsset.assetName, demoState.vested)}
+                        </span>
+                      </span>
+                      <span>
+                        locked{" "}
+                        <span className="tabular-nums text-mute">
+                          {assetQuantity(demoAsset.policyId, demoAsset.assetName, demoState.locked)}
+                        </span>
+                      </span>
+                    </div>
+                  ) : null}
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button
+                      onClick={() => {
+                        if (demoStream) void onClaim(demoStream);
+                      }}
+                      disabled={
+                        !demoStream ||
+                        !demoIsBeneficiary ||
+                        demoState === null ||
+                        demoState.vested === 0n ||
+                        busy !== null
+                      }
+                    >
+                      {busy === "claim" ? "Signing" : "Claim what has vested"}
+                    </Button>
+                    <span className="text-[12px] leading-[1.4] text-faint">{demoClaimReason}</span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button
+                      variant="warn"
+                      onClick={() => {
+                        if (demoStream) void onAttemptOverspend(demoStream);
+                      }}
+                      disabled={!demoStream || !demoIsBeneficiary || busy !== null}
+                    >
+                      {busy === "overspend" ? "Signing" : "Attempt an overspend"}
+                    </Button>
+                    <span className="text-[12px] leading-[1.4] text-faint">{demoOverspendReason}</span>
+                  </div>
+
+                  {refusal === null ? null : refusal.kind === "refused" ? (
+                    <div className="border-l-2 border-accentdim pl-3">
+                      <div className="font-mono text-micro uppercase text-accent">
+                        The chain refused it
+                      </div>
+                      <p className="mt-1 text-[12px] leading-[1.5] text-mute">
+                        This is the validator's own error, quoted as the node returned it. It is not a
+                        client-side check and not a screen validation: no transaction was accepted, so
+                        no funds moved.
+                      </p>
+                      <div className="mt-1.5 whitespace-pre-wrap break-words border-t border-rule pt-1.5 font-mono text-[11px] leading-[1.5] text-paper">
+                        {refusal.reason}
+                      </div>
+                      <p className="mt-1.5 text-[12px] leading-[1.5] text-mute">
+                        Why it cannot work: the terms live in the UTxO's datum, not in the caller's
+                        argument. The validator reads the datum it was given on chain and recomputes
+                        what has vested, so rewriting end time in the copy handed to the builder
+                        changes nothing it can see.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="border-l-2 border-accentdim pl-3">
+                      <div className="font-mono text-micro uppercase text-accent">
+                        The chain accepted it
+                      </div>
+                      <p className="mt-1 text-[12px] leading-[1.5] text-mute">
+                        The forged claim was submitted and accepted as transaction{" "}
+                        <Mono className="text-paper">{refusal.txHash}</Mono>, which contradicts what
+                        this demo says about the validator. Reported here rather than hidden.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
             </section>
 
             {/* 03 freeze */}
@@ -795,6 +1040,52 @@ export function Console() {
                   </Button>
                   <p className="text-[11px] leading-[1.5] text-faint">
                     Funds the treasury UTxO. Deposits are open: receiving needs no member signature.
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <SectionHead
+                  index="A2"
+                  title="Mint tUSDM"
+                  aside={
+                    minted ? <Tag tone="accent">minted</Tag> : <Tag>test funds</Tag>
+                  }
+                  note="The demo stablecoin a stream can pay in. One signature, and the policy is a native script over your own key."
+                />
+                <div className="space-y-2.5">
+                  {minted ? (
+                    <div className="border-t border-rule pt-2.5">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="font-mono text-micro uppercase text-faint">Policy id</span>
+                        <Button variant="link" onClick={() => void copyPolicyId(minted.policyId)}>
+                          {copied ? "Copied" : "Copy"}
+                        </Button>
+                      </div>
+                      <Mono wrap="any" className="mt-1 block text-[12px] text-paper">
+                        {minted.policyId}
+                      </Mono>
+                      <div className="mt-1.5 font-mono text-[11px] tabular-nums text-faint">
+                        {token(minted.amount)} tUSDM minted · tx {short(minted.txHash, 8, 6)}
+                      </div>
+                    </div>
+                  ) : null}
+                  <Button
+                    className="w-full"
+                    onClick={() => void onMintTUSDM()}
+                    disabled={!owner || busy !== null}
+                  >
+                    {busy === "mint"
+                      ? "Signing"
+                      : minted
+                        ? `Mint ${grouped(MINT_TUSDM / TUSDM_DECIMALS)} more tUSDM`
+                        : `Mint ${grouped(MINT_TUSDM / TUSDM_DECIMALS)} tUSDM`}
+                  </Button>
+                  {clipboardError ? <Note tone="accent">{clipboardError}</Note> : null}
+                  <p className="text-[11px] leading-[1.5] text-faint">
+                    {owner
+                      ? "The policy id is derived from your key, so it stays the same on every run. Copy it into the README so a judge can find the asset."
+                      : "Connect the owner wallet to mint. Test funds only, never on mainnet."}
                   </p>
                 </div>
               </div>

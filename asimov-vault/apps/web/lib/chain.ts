@@ -52,12 +52,31 @@ interface PlutusNode {
   list?: PlutusNode[];
 }
 
+// Mesh returns constructors and integers as bigints, not strings, so every
+// comparison here normalizes first. Comparing `constructor === "0"` looks right
+// and silently fails: the datum decodes, the cast swallows it, and every stream
+// reads as unreadable.
+const ctorOf = (node: PlutusNode | undefined): string =>
+  node?.constructor === undefined || node?.constructor === null ? "" : String(node.constructor);
+
+const bytesOf = (node: PlutusNode | undefined): string | null =>
+  typeof node?.bytes === "string" ? node.bytes : null;
+
+const intOf = (node: PlutusNode | undefined): string | null => {
+  const raw = node?.int as unknown;
+  if (typeof raw === "string") return raw;
+  if (typeof raw === "bigint") return raw.toString();
+  if (typeof raw === "number") return String(raw);
+  return null;
+};
+
 function credentialOf(node: PlutusNode | undefined): VestingDatum["beneficiary"] | null {
   if (!node || !Array.isArray(node.fields)) return null;
   const hash = node.fields[0]?.bytes;
   if (typeof hash !== "string") return null;
-  if (node.constructor === "0") return { kind: "key", hash };
-  if (node.constructor === "1") return { kind: "script", hash };
+  const ctor = ctorOf(node);
+  if (ctor === "0") return { kind: "key", hash };
+  if (ctor === "1") return { kind: "script", hash };
   return null;
 }
 
@@ -87,22 +106,18 @@ export function decodeVestingDatum(plutusData: string | undefined): VestingDatum
     const vesting = bundle.flatMap((entry) => {
       const parts = entry.fields;
       if (!Array.isArray(parts) || parts.length !== 3) return [];
-      const policyId = parts[0]?.bytes;
-      const assetName = parts[1]?.bytes;
-      const total = parts[2]?.int;
-      if (typeof policyId !== "string" || typeof assetName !== "string" || typeof total !== "string") {
-        return [];
-      }
+      const policyId = bytesOf(parts[0]);
+      const assetName = bytesOf(parts[1]);
+      const total = intOf(parts[2]);
+      if (policyId === null || assetName === null || total === null) return [];
       return [{ policyId, assetName, total: BigInt(total) }];
     });
     if (vesting.length === 0) return null;
 
-    const startTime = fields[3]?.int;
-    const endTime = fields[4]?.int;
-    const recoveryTime = fields[5]?.int;
-    if (typeof startTime !== "string" || typeof endTime !== "string" || typeof recoveryTime !== "string") {
-      return null;
-    }
+    const startTime = intOf(fields[3]);
+    const endTime = intOf(fields[4]);
+    const recoveryTime = intOf(fields[5]);
+    if (startTime === null || endTime === null || recoveryTime === null) return null;
 
     return {
       beneficiary,

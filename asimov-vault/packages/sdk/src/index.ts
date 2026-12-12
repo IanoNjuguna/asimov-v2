@@ -12,7 +12,7 @@ import {
   type PartEntry,
   type UTxO,
 } from "@meshsdk/core";
-import { type Credential, type VestingDatum } from "@contracts-library/meshjs";
+import { nftNameFromRef, type Credential, type VestingDatum } from "@contracts-library/meshjs";
 import {
   allowanceAddress,
   allowanceDatum,
@@ -199,6 +199,10 @@ export async function createVault(
     walletTokenName: options.walletTokenName,
     applyDelayMs: options.applyDelayMs,
   };
+  // Resolve the token name now: it is derived from the seed when the caller does
+  // not name one, and a caller that persists `config` needs the value the chain
+  // actually got, not the one it passed in.
+  config.walletTokenName = config.walletTokenName ?? nftNameFromRef(config.seedUtxo.input);
 
   const parts: PartEntry[] = [...createVaultParts(config, { networkId: ctx.networkId })];
 
