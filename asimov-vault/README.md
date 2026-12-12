@@ -142,7 +142,11 @@ owner; the agent is not involved until it claims.
 ```bash
 just build && just test
 just -f packages/sdk/Justfile check      # tsc --noEmit
+curl "localhost:3000/api/chain?vault=<treasury-address>"   # what the dashboard reads
 ```
+
+`/api/chain` returns the treasury balance and every decoded allowance stream, so
+a deployment can be checked without a browser.
 
 What `just test` covers: allowance schedule math, the vault's trust topology,
 a blueprint drift check (the pinned blueprint must derive the same vesting
