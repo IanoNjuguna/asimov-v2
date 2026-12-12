@@ -28,6 +28,17 @@ test-off-chain:
     @echo '{{BOLD + CYAN}}▶ off-chain · testing · MeshJS{{NORMAL}}'
     @just -f off-chain/Justfile test
 
+# --- SDK (@asimov-vault/sdk) ---
+# The wrapper the dashboard and the demo bot call. It depends on the off-chain
+# package, so it builds and tests after it.
+build-sdk:
+    @echo '{{BOLD + CYAN}}▶ sdk · building · TypeScript{{NORMAL}}'
+    @just -f packages/sdk/Justfile build
+
+test-sdk:
+    @echo '{{BOLD + CYAN}}▶ sdk · testing · TypeScript{{NORMAL}}'
+    @just -f packages/sdk/Justfile test
+
 # --- Infrastructure (cardano-up) ---
 # Provision the local stack (long-running): `just -f infra/Justfile dev`.
 build-infra:
@@ -44,18 +55,33 @@ test-integration:
     @just -f devnet/Justfile test
 
 # --- Aggregate tasks ---
-build: build-on-chain build-off-chain build-infra
+build: build-on-chain build-off-chain build-sdk build-infra
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
 
 # Build the blueprint first (consumers read ../blueprint/plutus.json), then run
 # each component's tests in role order. A fullstack `protocol` component is the
 # blueprint producer, so it builds and tests first.
-test: build-on-chain test-on-chain test-off-chain test-infra test-integration
+test: build-on-chain test-on-chain test-off-chain test-sdk test-infra test-integration
     @echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'
+
+# --- Hackathon entry points ---
+# The dashboard, against whatever .env points at (Preprod by default; a local
+# devnet when INDEXER_URL is set).
+frontend:
+    @echo '{{BOLD + CYAN}}▶ web · dev server{{NORMAL}}'
+    @just -f apps/web/Justfile dev
+
+# Mint the mock stablecoin used in the demo and print its policy id.
+# Amount in whole tUSDM. Records the policy id so the dashboard and README can
+# quote it.
+mint-tusdm amount='1000':
+    @just -f packages/sdk/Justfile mint-tusdm {{amount}}
 
 clean:
     just -f on-chain/Justfile clean
     just -f off-chain/Justfile clean
+    just -f packages/sdk/Justfile clean
+    just -f apps/web/Justfile clean
     just -f infra/Justfile clean
     just -f devnet/Justfile clean
     rm -f blueprint/plutus.json
