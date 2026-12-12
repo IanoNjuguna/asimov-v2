@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   LOVELACE,
@@ -151,12 +151,37 @@ export function Console() {
     setActivity(appendActivity({ hash, label, detail, at: Date.now() }));
   }, []);
 
+  // Read through a ref so this callback keeps a stable identity: the mount effect
+  // connects remembered wallets once, and a changing dependency would loop.
+  const roles = useRef<{ owner: Connection | null; agent: Connection | null }>({
+    owner: null,
+    agent: null,
+  });
+  useEffect(() => {
+    roles.current = { owner, agent };
+  }, [owner, agent]);
+
   const connect = useCallback(
     async (role: "owner" | "agent", id: string, silent = false) => {
       setConnecting(role);
       setConnectError(null);
       try {
         const connection = await connectWallet(id);
+
+        // The two roles are two keys, by construction: the owner is the smart
+        // wallet's admin and only member, the agent holds a vesting beneficiary
+        // key. One wallet in both slots would make the demo claim a lie.
+        const other = role === "owner" ? roles.current.agent : roles.current.owner;
+        if (other && other.address === connection.address) {
+          if (!silent) {
+            setConnectError(
+              `That wallet is already the ${role === "owner" ? "agent" : "owner"}. ` +
+                `They have to be different keys, or the agent would be a member.`,
+            );
+          }
+          return;
+        }
+
         if (role === "owner") setOwner(connection);
         else setAgent(connection);
         saveWallets({ ...loadWallets(), [role]: id });
@@ -665,6 +690,12 @@ export function Console() {
                   }}
                 />
                 {connectError ? <Note tone="accent">{connectError}</Note> : null}
+                {owner && agent && owner.address === agent.address ? (
+                  <Note tone="accent">
+                    Both slots hold the same wallet. The agent must be a different key: forget
+                    the agent slot and connect another.
+                  </Note>
+                ) : null}
               </div>
 
               <div>
@@ -1269,10 +1300,16 @@ export function Console() {
                     placeholder="56 hex characters"
                     spellCheck={false}
                   />
+                  {owner && agentHash && agentHash === owner.vkh ? (
+                    <Note tone="accent">
+                      That is the owner&apos;s key. A stream to the owner pays the treasury back to
+                      itself and nothing is restricted: the agent needs its own key.
+                    </Note>
+                  ) : null}
                   <Button
                     className="w-full"
                     onClick={() => void onOpenStream()}
-                    disabled={!config || !owner || busy !== null}
+                    disabled={!config || !owner || busy !== null || agentHash === owner?.vkh}
                   >
                     {busy === "stream" ? "Signing" : "Allocate and lock"}
                   </Button>
