@@ -61,6 +61,7 @@ just build                    # pin the blueprint, install dependencies, compile
 just test                     # unit tests, the blueprint drift check, and the Yaci end-to-end flow
 just frontend                 # the dashboard on http://localhost:3000
 just mint-tusdm 1000          # mint 1000 mock tUSDM and print its policy id
+just deploy-preprod           # deploy to Preprod and write DEPLOYMENT.md
 
 just -f devnet/Justfile dev   # a persistent local chain; Ctrl-C to stop
 just -f packages/sdk/Justfile status      # the vault, its balance and its streams
@@ -80,6 +81,11 @@ New to the project: `just build && just test`, then `just frontend`.
 Placeholders, filled in by the commands beside them once a Preprod provider key
 is configured in `.env.local`. None of these are live yet: the repo is verified
 on a Yaci devnet, and Preprod addresses are the next step, not the current state.
+
+Run `just deploy-preprod` to fill all of this in one go: it creates the treasury,
+funds it, mints tUSDM and writes `DEPLOYMENT.md` with every value below. It needs
+`MNEMONIC` and a provider key in `.env.local`, and a funded owner address. It
+refuses to run against a devnet.
 
 | Value | Placeholder | Produced by |
 |---|---|---|

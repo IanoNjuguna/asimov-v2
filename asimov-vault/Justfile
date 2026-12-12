@@ -71,6 +71,11 @@ frontend:
     @echo '{{BOLD + CYAN}}▶ web · dev server{{NORMAL}}'
     @just -f apps/web/Justfile dev
 
+# Deploy the treasury to Preprod and record the addresses, script hashes and the
+# tUSDM policy id in DEPLOYMENT.md. Needs a funded owner key and a provider key.
+deploy-preprod:
+    @just -f packages/sdk/Justfile deploy-preprod
+
 # Mint the mock stablecoin used in the demo and print its policy id.
 # Amount in whole tUSDM. Records the policy id so the dashboard and README can
 # quote it.

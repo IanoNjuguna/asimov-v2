@@ -37,6 +37,11 @@ stream daily days: _install
 claim: _install
     npx tsx src/cli.ts claim
 
+# Deploy to a public testnet (Preprod) and write DEPLOYMENT.md. Needs the owner
+# mnemonic and a provider key in .env.local, and a funded owner address.
+deploy-preprod:
+    npx tsx src/deploy.ts
+
 # Close the treasury and return the unallocated balance.
 freeze: _install
     npx tsx src/cli.ts freeze

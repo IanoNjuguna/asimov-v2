@@ -16,6 +16,7 @@ import { type Credential, type VestingDatum } from "@contracts-library/meshjs";
 import {
   allowanceAddress,
   allowanceDatum,
+  allowanceScript,
   claimAllowanceParts,
   openAllowanceParts,
   recoverAllowanceParts,
@@ -459,5 +460,14 @@ export function tusdmUnit(policyId: string, assetName = TUSDM_ASSET_NAME): strin
   return policyId + assetName;
 }
 
-export { allowanceAddress, allowanceDatum, vestedNow, stillLocked, vaultAddress, settingsFor, emptyWalletDatum };
+export {
+  allowanceAddress,
+  allowanceDatum,
+  allowanceScript,
+  vestedNow,
+  stillLocked,
+  vaultAddress,
+  settingsFor,
+  emptyWalletDatum,
+};
 export type { AllowanceSpec, Asset, VaultConfig, UTxO, VestingDatum };
