@@ -97,13 +97,15 @@ const STREAM_COLS =
   "grid grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,0.85fr)_minmax(0,0.85fr)_auto] items-baseline gap-x-4";
 
 /** The console's three pages. One job each, and the rail is the only way between. */
-type View = "treasury" | "streams" | "agent" | "keys";
+type View = "treasury" | "streams" | "agent" | "activity" | "keys" | "freeze";
 
 const NAV: { view: View; label: string }[] = [
   { view: "treasury", label: "Treasury" },
   { view: "streams", label: "Streams" },
   { view: "agent", label: "Agent" },
+  { view: "activity", label: "Activity" },
   { view: "keys", label: "Keys" },
+  { view: "freeze", label: "Freeze" },
 ];
 
 export function Console() {
@@ -255,7 +257,14 @@ export function Console() {
   useEffect(() => {
     const read = () => {
       const raw = window.location.hash.replace("#", "");
-      if (raw === "treasury" || raw === "streams" || raw === "agent" || raw === "keys") {
+      if (
+        raw === "treasury" ||
+        raw === "streams" ||
+        raw === "agent" ||
+        raw === "activity" ||
+        raw === "keys" ||
+        raw === "freeze"
+      ) {
         setView(raw);
       }
     };
@@ -663,7 +672,11 @@ export function Console() {
       </header>
 
       <div className="mx-auto w-full max-w-shell flex-1 px-5 lg:px-8">
-        <div className="grid grid-cols-1 gap-x-10 lg:grid-cols-[236px_minmax(0,1fr)] xl:grid-cols-[236px_minmax(0,1fr)_340px]">
+        <div
+          className={`grid grid-cols-1 gap-x-10 lg:grid-cols-[236px_minmax(0,1fr)] ${
+            view === "freeze" ? "" : "xl:grid-cols-[236px_minmax(0,1fr)_340px]"
+          }`}
+        >
           {/* ------------------------------------------------ left rail */}
           <aside className="hidden lg:block">
             <div className="space-y-6 py-7 lg:sticky lg:top-14">
@@ -895,12 +908,17 @@ export function Console() {
                 </div>
               )}
 
-              {/* What you signed, where the balance is: one column of facts. */}
-              <div className="mt-10 border-t border-rule pt-6">
-                <SectionHead
-                  title="Activity"
-                  aside={activity.length > 0 ? `${activity.length} this session` : undefined}
-                />
+            </section>
+            ) : null}
+
+            {/* activity: what this browser signed, on its own page */}
+            {view === "activity" ? (
+            <section className="pb-10">
+              <SectionHead
+                title="Activity"
+                size="page"
+                note="Every transaction you signed in this browser, newest first, with the hash to check against the chain. It is a record of this tab, not of the treasury."
+              />
                 {activity.length === 0 ? (
                   <p className="text-[13px] leading-[1.55] text-faint">
                     Transactions you sign in this browser are listed here, with their hash.
@@ -927,9 +945,7 @@ export function Console() {
                     ))}
                   </ol>
                 )}
-              </div>
             </section>
-
             ) : null}
 
             {/* 02 streams */}
@@ -1143,9 +1159,9 @@ export function Console() {
             </section>
             ) : null}
 
-            {/* 04 freeze */}
-            {view === "streams" ? (
-            <section id="panel-freeze" className="scroll-mt-20 pb-10">
+            {/* freeze: a treasury action, so it lives on its own line in the rail */}
+            {view === "freeze" ? (
+            <section id="panel-freeze" className="max-w-[560px] scroll-mt-20 pb-10">
               <SectionHead
                 title="Freeze future drips"
                 size="page"
@@ -1160,7 +1176,7 @@ export function Console() {
                     checked={freezeAck}
                     onChange={(event) => setFreezeAck(event.target.checked)}
                     disabled={!config || !treasury?.open}
-                    className="mt-[3px] h-3.5 w-3.5 accent-[#5ee0c0]"
+                    className="mt-[3px] size-4 accent-accent"
                   />
                   <span className="text-[12px] leading-[1.5] text-mute">
                     I understand the treasury cannot be reopened, and that a running stream keeps its
@@ -1359,6 +1375,7 @@ export function Console() {
           </main>
 
           {/* ------------------------------------------------ right rail */}
+          {view === "freeze" ? null : (
           <aside className="min-w-0 border-t border-rule pb-10 pt-7 lg:col-span-2 lg:border-t-0 xl:col-span-1">
             <div className="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-2 xl:grid-cols-1">
               {view === "treasury" ? (
@@ -1535,12 +1552,13 @@ export function Console() {
               ) : null}
             </div>
           </aside>
+          )}
         </div>
       </div>
 
       {/* Mobile navigation: thumb reach, four pages, same state as the rail. */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-rule bg-ink-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm lg:hidden">
-        <div className="mx-auto flex max-w-shell">
+        <div className="mx-auto flex max-w-shell overflow-x-auto">
           {NAV.map((item) => (
             <button
               key={item.view}
@@ -1548,7 +1566,7 @@ export function Console() {
               onClick={() => setView(item.view)}
               aria-current={view === item.view ? "page" : undefined}
               className={[
-                "flex-1 border-t-2 py-2.5 text-[13px] transition-colors",
+                "min-w-0 flex-1 truncate border-t-2 px-0.5 py-2.5 text-[11px] transition-colors",
                 view === item.view
                   ? "border-accentlite text-paper"
                   : "border-transparent text-faint",
