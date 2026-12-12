@@ -50,7 +50,11 @@ export async function GET(request: Request): Promise<Response> {
       );
     }
 
-    const streams = await readStreams(provider);
+    const mine = (new URL(request.url).searchParams.get("mine") ?? "")
+      .split(",")
+      .map((value) => value.trim())
+      .filter(Boolean);
+    const streams = await readStreams(provider, { mine });
     const treasury = vault ? await readTreasury(provider, vault) : null;
 
     return NextResponse.json({
@@ -68,6 +72,7 @@ export async function GET(request: Request): Promise<Response> {
         address: streams.address,
         decoded: streams.streams.length,
         unreadable: streams.unreadable,
+        foreign: streams.foreign,
         items: streams.streams.map((stream) => ({
           tx: `${stream.utxo.input.txHash}#${stream.utxo.input.outputIndex}`,
           asset: stream.datum.vesting[0]?.policyId

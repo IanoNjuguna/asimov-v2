@@ -137,27 +137,62 @@ export interface LiveStream {
   datum: VestingDatum;
 }
 
+/** How many streams to show when nothing identifies "yours". */
+const LISTED_WITHOUT_KEYS = 8;
+
 export interface StreamSnapshot {
   streams: LiveStream[];
   /** UTxOs at the script address whose datum did not decode. */
   unreadable: number;
+  /** Streams at the same script that are not yours: the script is shared. */
+  foreign: number;
   address: string;
 }
 
-/** Every stream locked at the vesting script, with its decoded datum. */
-export async function readStreams(provider: ChainProvider): Promise<StreamSnapshot> {
+/**
+ * Streams locked at the vesting script, with their decoded datum.
+ *
+ * The vesting validator is unparameterised, so every deployment of this version
+ * shares one script address. On a public testnet that address holds other
+ * people's streams: `mine` filters to the keys you know about, and the rest are
+ * counted rather than listed, because a console is not an explorer.
+ */
+export async function readStreams(
+  provider: ChainProvider,
+  options: { mine?: string[] } = {},
+): Promise<StreamSnapshot> {
   const address = allowanceAddress(networkId());
   const utxos = await provider.fetchAddressUTxOs(address);
+  const known = new Set((options.mine ?? []).filter(Boolean).map((hash) => hash.toLowerCase()));
+
   const streams: LiveStream[] = [];
+  const all: LiveStream[] = [];
   let unreadable = 0;
+  let foreign = 0;
   for (const utxo of utxos) {
     const datum = decodeVestingDatum(utxo.output.plutusData);
-    if (datum) streams.push({ utxo, datum });
-    else unreadable += 1;
+    if (!datum) {
+      unreadable += 1;
+      continue;
+    }
+    const yours =
+      known.has(datum.beneficiary.hash.toLowerCase()) ||
+      known.has(datum.locker.hash.toLowerCase());
+    if (known.size > 0 && yours) streams.push({ utxo, datum });
+    else if (known.size === 0) all.push({ utxo, datum });
+    else foreign += 1;
   }
+
+  // With no key to filter on (no treasury, no wallet), show a few rather than a
+  // public testnet's entire script, and say how many were left out.
+  if (known.size === 0) {
+    streams.push(...all.slice(0, LISTED_WITHOUT_KEYS));
+    foreign += Math.max(0, all.length - LISTED_WITHOUT_KEYS);
+  }
+
   // Newest first: a stream's start time is the closest thing it has to an id.
   streams.sort((a, b) => b.datum.startTime - a.datum.startTime);
-  return { streams, unreadable, address };
+  return { streams, unreadable, foreign, address };
 }
 
 export interface TreasurySnapshot {

@@ -178,14 +178,20 @@ export function Console() {
     setReadState({ status: "reading" });
     try {
       const provider = createProvider();
-      const streamSnapshot = await readStreams(provider);
+      // The vesting script is shared by every deployment of this version, so on a
+      // public testnet the address holds other people's streams too. Keep the
+      // ones tied to this browser's treasury or to a connected wallet.
+      const mine = [config?.admin.hash, stored?.adminVkh, owner?.vkh, agent?.vkh].filter(
+        (hash): hash is string => Boolean(hash),
+      );
+      const streamSnapshot = await readStreams(provider, { mine });
       setStreams(streamSnapshot);
       setTreasury(treasuryAddress ? await readTreasury(provider, treasuryAddress) : null);
       setReadState({ status: "ready", at: Date.now() });
     } catch (error) {
       setReadState({ status: "error", error: message(error) });
     }
-  }, [setting.kind, treasuryAddress]);
+  }, [setting.kind, treasuryAddress, config, stored, owner, agent]);
 
   useEffect(() => {
     void refresh();
@@ -842,7 +848,7 @@ export function Console() {
                 aside={
                   streams ? (
                     <Tag tone={streams.streams.length > 0 ? "accent" : "muted"}>
-                      {streams.streams.length} live
+                      {streamCountLabel(streams.streams.length, streams.foreign)}
                     </Tag>
                   ) : null
                 }
@@ -879,6 +885,17 @@ export function Console() {
                       onRecover={onRecover}
                     />
                   ))}
+                </div>
+              ) : null}
+
+              {streams && streams.foreign > 0 ? (
+                <div className="mt-3">
+                  <Note>
+                    {streams.foreign} more stream{streams.foreign === 1 ? "" : "s"} sit at this same
+                    script address, opened by other keys. The validator is unparameterised, so every
+                    deployment of this version shares one address; they are counted here and not
+                    listed.
+                  </Note>
                 </div>
               ) : null}
 
@@ -1262,6 +1279,12 @@ function ReadLine({ label, value, wrap = false }: { label: string; value: string
       </span>
     </div>
   );
+}
+
+/** "3 live", or "3 of 156" when the shared script holds other people's streams. */
+function streamCountLabel(shown: number, foreign: number): string {
+  const total = shown + foreign;
+  return foreign > 0 ? `${shown} of ${total}` : `${shown} live`;
 }
 
 function StreamRow({
