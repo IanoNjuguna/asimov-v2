@@ -35,6 +35,26 @@ export const DEFAULT_ENV_FILES = [
   resolve(PACKAGE_DIR, ".env"),
 ];
 
+/** Fail early, and in words, when the provider key is wrong or the network is off. */
+export async function assertProviderAnswers(
+  provider: { fetchLatestBlock: () => Promise<unknown> },
+  kind: string,
+  network: string,
+): Promise<void> {
+  try {
+    await provider.fetchLatestBlock();
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    const status = /403|Forbidden|Invalid project token/i.test(detail)
+      ? `the project id was rejected (${kind})`
+      : `the provider did not answer (${kind})`;
+    throw new Error(
+      `${status} for ${network}. Check BLOCKFROST_PROJECT_ID (it must be a ${network} project) ` +
+        `or DEMETER_KEY in .env.local. The provider said: ${detail.slice(0, 200)}`,
+    );
+  }
+}
+
 export async function contextFromEnv(envFiles: string[] = DEFAULT_ENV_FILES): Promise<EnvContext> {
   const loaded = loadEnv(envFiles);
   if (!loaded.ok) {
@@ -43,6 +63,13 @@ export async function contextFromEnv(envFiles: string[] = DEFAULT_ENV_FILES): Pr
   const { env } = loaded;
   const { wallet, provider, network } = await createChainContext({ env });
   const address = await wallet.getChangeAddress();
+
+  // A provider with a bad key answers an address query with an empty list, not an
+  // error, which reads as "your wallet has nothing". Ask for one block instead:
+  // that call surfaces the 403 and names the problem.
+  if (env.provider.kind !== "yaci") {
+    await assertProviderAnswers(provider, env.provider.kind, env.network);
+  }
 
   // Each transaction gets its own provider and wallet: the provider caches
   // address balances, and on a devnet the block containing the previous

@@ -33,6 +33,23 @@ export async function GET(request: Request): Promise<Response> {
 
   try {
     const provider = createProvider();
+
+    // One block first: a wrong key answers address queries with an empty list,
+    // which would read as "nothing is locked" rather than "your key is wrong".
+    try {
+      await provider.fetchLatestBlock?.();
+    } catch (error) {
+      return NextResponse.json(
+        {
+          network,
+          provider: setting.kind,
+          error: error instanceof Error ? error.message.slice(0, 300) : String(error),
+          hint: `the provider refused this build's key. Check that it is a ${network} project.`,
+        },
+        { status: 502 },
+      );
+    }
+
     const streams = await readStreams(provider);
     const treasury = vault ? await readTreasury(provider, vault) : null;
 

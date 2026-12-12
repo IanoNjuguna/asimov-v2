@@ -157,9 +157,12 @@ what vested.
 ## Networks
 
 `CARDANO_NETWORK` in [`.env`](.env) selects the network; the project ships set to
-`preprod`. When `INDEXER_URL` is published (a local devnet), that is used
-instead. Without it, the off-chain code falls back to a Blockfrost-compatible
-endpoint named by `BLOCKFROST_PROJECT_ID` or `DEMETER_KEY`.
+`preprod`.
+
+A provider key wins over the local devnet. The devnet writes `INDEXER_URL` into
+`.env` every time it starts, so if that line decided the chain, a Blockfrost key
+would never be used. Precedence is `USE_DEVNET=1` (force the devnet), then
+`BLOCKFROST_PROJECT_ID`, then `DEMETER_KEY`, then `INDEXER_URL` alone.
 
 ## Scope
 

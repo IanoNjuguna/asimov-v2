@@ -76,24 +76,31 @@ export function loadEnv(
   if (!(network in NETWORK_IDS))
     missing.push("CARDANO_NETWORK (one of preview|preprod|mainnet)");
 
-  // The connection seam: a local devnet wins, then Blockfrost, then Demeter.
+  // Which chain. A provider key means a public network, because that is what a
+  // key is for; the devnet writes INDEXER_URL into .env every time it starts, so
+  // letting that line win would silently keep every command on the local chain.
+  //
+  //   USE_DEVNET=1        the local devnet, whatever keys are set
+  //   BLOCKFROST_PROJECT_ID / DEMETER_KEY   that public network
+  //   INDEXER_URL only    the devnet (no key configured, so nothing else to use)
   const blockfrostId = (process.env.BLOCKFROST_PROJECT_ID ?? "").trim();
   const demeterKey = (process.env.DEMETER_API_KEY ?? process.env.DEMETER_KEY ?? "").trim();
+  const wantsDevnet = (process.env.USE_DEVNET ?? "").trim() === "1";
 
   let provider: ProviderConfig;
-  if (indexerUrl) {
+  if (wantsDevnet && indexerUrl) {
     const adminUrl = (process.env.YACI_ADMIN_URL ?? "").trim();
     provider = { kind: "yaci", url: indexerUrl, adminUrl: adminUrl || undefined };
   } else if (blockfrostId) {
     provider = { kind: "blockfrost", projectId: blockfrostId };
+  } else if (demeterKey) {
+    provider = { kind: "demeter", url: demeterUrl(network in NETWORK_IDS ? network : "preview", demeterKey) };
+  } else if (indexerUrl) {
+    const adminUrl = (process.env.YACI_ADMIN_URL ?? "").trim();
+    provider = { kind: "yaci", url: indexerUrl, adminUrl: adminUrl || undefined };
   } else {
-    if (!demeterKey) {
-      missing.push("BLOCKFROST_PROJECT_ID or DEMETER_API_KEY (or start a local devnet: INDEXER_URL)");
-    }
-    provider = {
-      kind: "demeter",
-      url: demeterUrl(network in NETWORK_IDS ? network : "preview", demeterKey),
-    };
+    missing.push("BLOCKFROST_PROJECT_ID or DEMETER_KEY (or start a local devnet: INDEXER_URL)");
+    provider = { kind: "demeter", url: demeterUrl("preview", "") };
   }
 
   // A signing wallet is needed in both modes.
