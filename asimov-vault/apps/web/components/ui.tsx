@@ -105,7 +105,7 @@ export function Button({
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant }) {
   const styles: Record<ButtonVariant, string> = {
     primary:
-      "bg-accent text-ink-950 hover:bg-[#74e9cb] disabled:bg-ink-700 disabled:text-faint",
+      "bg-accent text-paper hover:bg-brandbright disabled:bg-ink-700 disabled:text-faint",
     quiet:
       "border border-rule2 text-paper hover:border-mute hover:bg-ink-850 disabled:border-rule disabled:text-faint disabled:hover:bg-transparent",
     warn:
@@ -155,6 +155,41 @@ export function Field({
 }
 
 /** A three-pixel progress rule. No gradient, no glow. */
+/**
+ * A bar split into parts that add up to the whole.
+ *
+ * Used for an allowance: the part the agent can take now, and the part the
+ * validator keeps out of reach. One glance, no arithmetic.
+ */
+export function SplitBar({
+  segments,
+  height = 6,
+}: {
+  segments: Array<{ share: number; tone: "vested" | "locked" | "claimed" }>;
+  height?: number;
+}) {
+  const tone: Record<string, string> = {
+    vested: "bg-accent",
+    claimed: "bg-brandbright",
+    locked: "bg-ink-500",
+  };
+  return (
+    <div
+      className="flex w-full overflow-hidden border border-rule2 bg-ink-800"
+      style={{ height }}
+      role="presentation"
+    >
+      {segments.map((segment, index) => (
+        <div
+          key={index}
+          className={`${tone[segment.tone]} transition-[width] duration-700`}
+          style={{ width: `${Math.max(0, Math.min(100, segment.share))}%` }}
+        />
+      ))}
+    </div>
+  );
+}
+
 export function Meter({ value, label }: { value: number; label?: string }) {
   const clamped = Math.max(0, Math.min(100, value));
   return (

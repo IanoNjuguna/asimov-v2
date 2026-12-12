@@ -59,7 +59,7 @@ import {
 import { connectWallet, installedWallets, type Connection, type WalletOption } from "@/lib/wallet";
 
 import { WalletSlot } from "./wallet-slot";
-import { Button, Dot, Field, Meter, Mono, Note, Row, SectionHead, Tag } from "./ui";
+import { Button, Dot, Field, Mono, Note, Row, SectionHead, SplitBar, Tag } from "./ui";
 
 type ReadState =
   | { status: "idle" }
@@ -704,7 +704,34 @@ export function Console() {
                     </div>
                   </div>
 
-                  <div className="mt-1">
+                  {/* What you can do from here, next to the number it acts on. */}
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="primary"
+                      onClick={() => jumpTo("panel-deposit")}
+                      disabled={!config}
+                      title={config ? undefined : "Create the treasury first"}
+                    >
+                      Deposit
+                    </Button>
+                    <Button
+                      onClick={() => jumpTo("panel-stream")}
+                      disabled={!config}
+                      title={config ? undefined : "Create the treasury first"}
+                    >
+                      Open a stream
+                    </Button>
+                    <Button variant="link" onClick={() => jumpTo("panel-freeze")}>
+                      Freeze
+                    </Button>
+                    <span className="text-[12px] leading-[1.4] text-faint">
+                      {config
+                        ? "Deposits and streams are signed in the panels on the right."
+                        : "Create the treasury to unlock these."}
+                    </span>
+                  </div>
+
+                  <div className="mt-5">
                     <Row label="Address">
                       <Mono wrap="any" className="text-[12px] text-mute">
                         {treasuryAddress || "none"}
@@ -969,7 +996,7 @@ export function Console() {
             </section>
 
             {/* 03 freeze */}
-            <section className="pb-10">
+            <section id="panel-freeze" className="scroll-mt-20 pb-10">
               <SectionHead
                 index="03"
                 title="Freeze future drips"
@@ -1020,7 +1047,7 @@ export function Console() {
           {/* ------------------------------------------------ right rail */}
           <aside className="min-w-0 border-t border-rule pb-10 pt-7 lg:col-span-2 lg:border-t-0 xl:col-span-1 xl:border-l xl:border-t-0 xl:pl-7">
             <div className="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-2 xl:grid-cols-1">
-              <div>
+              <div id="panel-deposit" className="scroll-mt-20">
                 <SectionHead index="A" title="Deposit" />
                 <div className="space-y-2.5">
                   <Field
@@ -1091,7 +1118,7 @@ export function Console() {
                 </div>
               </div>
 
-              <div>
+              <div id="panel-stream" className="scroll-mt-20">
                 <SectionHead index="B" title="Open a stream" />
                 <div className="space-y-2.5">
                   <div className="grid grid-cols-2 gap-2.5">
@@ -1262,9 +1289,17 @@ function StreamRow({
   const isLocker = owner !== null && owner.vkh === datum.locker.hash;
   const asset = datum.vesting[0];
 
+  // The rate is not stored: it is the total spread over the schedule's length.
+  const days = Math.round((datum.endTime - datum.startTime) / 86_400_000);
+  const perDay =
+    asset && days > 0 ? `${ada(state.total / BigInt(days))} ${assetLabel(asset.policyId, asset.assetName)}` : null;
+
+  // The button names the asset the stream is denominated in, not ada by habit.
+  const unitLabel = asset ? assetLabel(asset.policyId, asset.assetName) : "ADA";
+
   const action = recoverable
     ? {
-        label: busy === "recover" ? "Signing" : `Recover ${adaWithUnit(state.locked)}`,
+        label: busy === "recover" ? "Signing" : `Recover ${ada(state.locked)} ${unitLabel}`,
         disabled: !isLocker || busy !== null,
         onClick: () => void onRecover(stream),
         reason: isLocker ? null : "needs the owner wallet",
@@ -1274,7 +1309,7 @@ function StreamRow({
           busy === "claim"
             ? "Signing"
             : state.vested > 0n
-              ? `Claim ${adaWithUnit(state.vested)}`
+              ? `Claim ${ada(state.vested)} ${unitLabel}`
               : "Nothing vested yet",
         disabled: !isAgent || state.vested === 0n || busy !== null,
         onClick: () => void onClaim(stream),
@@ -1285,8 +1320,10 @@ function StreamRow({
     <div className="border-b border-rule py-3.5">
       <div className={STREAM_COLS}>
         <div className="min-w-0">
-          <Mono className="text-[12px] text-paper">{short(datum.beneficiary.hash, 14, 8)}</Mono>
-          <div className="mt-0.5 font-mono text-micro uppercase text-faint">
+          <div className="truncate">
+            <Mono className="text-[12px] text-paper">{short(datum.beneficiary.hash, 10, 6)}</Mono>
+          </div>
+          <div className="mt-0.5 truncate font-mono text-micro uppercase text-faint">
             {datum.beneficiary.kind === "key" ? "beneficiary key" : "beneficiary script"}
           </div>
         </div>
@@ -1306,11 +1343,33 @@ function StreamRow({
         </div>
       </div>
 
-      <div className="mt-2.5 grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-        <Meter value={progress} />
-        <span className="font-mono text-[10px] uppercase tabular-nums text-faint">
-          {percent(progress)} vested
-        </span>
+      {/* The claim, in one bar: what the clock has released, and what it has not. */}
+      <div className="mt-3">
+        <SplitBar
+          height={8}
+          segments={[
+            { share: progress, tone: "vested" },
+            { share: 100 - progress, tone: "locked" },
+          ]}
+        />
+        <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 font-mono text-[10px] uppercase tracking-[0.08em]">
+          <span className="flex flex-wrap gap-x-4">
+            <span className="flex items-center gap-1.5 text-accent">
+              <Dot state="ok" />
+              <span className="tabular-nums">{ada(state.vested)}</span> claimable now
+            </span>
+            <span className="flex items-center gap-1.5 text-mute">
+              <Dot state="idle" />
+              <span className="tabular-nums">{ada(state.locked)}</span> locked
+            </span>
+            {perDay ? (
+              <span className="text-faint">
+                <span className="tabular-nums">{perDay}</span> per day
+              </span>
+            ) : null}
+          </span>
+          <span className="tabular-nums text-faint">{percent(progress)} of the schedule elapsed</span>
+        </div>
       </div>
 
       <div className="mt-1.5 flex flex-wrap gap-x-5 gap-y-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-faint">
@@ -1326,6 +1385,11 @@ function StreamRow({
       </div>
     </div>
   );
+}
+
+/** Move to a panel. The action buttons above the fold use this. */
+function jumpTo(id: string): void {
+  document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 /** The total a form will lock, or a dash while the fields are not numbers. */
