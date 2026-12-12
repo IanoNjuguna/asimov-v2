@@ -6,4 +6,5 @@
 // Node-only helpers (reading the blueprint from disk, building a wallet from
 // environment variables) live behind the "asimov-vault-off-chain/node"
 // subpath so they never reach a browser bundle.
-export * from "./contract.js";
+export * from "./allowance.js";
+export * from "./vault.js";
