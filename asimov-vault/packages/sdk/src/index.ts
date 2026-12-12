@@ -213,11 +213,17 @@ export async function createVault(
   return { config, identity, txHash };
 }
 
-/** Add funds to the treasury. Deposits are open when no depositor script is set. */
+/**
+ * Add funds to the treasury. Deposits are open when no depositor script is set.
+ *
+ * Pass `amount` for ada or `assets` for anything else (a stablecoin, for
+ * instance), so the treasury can hold what the streams are denominated in.
+ */
 export async function fundVault(
   ctx: VaultContext,
-  options: { config: VaultConfig; amount: bigint },
+  options: { config: VaultConfig; amount?: bigint; assets?: Asset[] },
 ): Promise<{ txHash: string; balance: bigint }> {
+  const deposit = options.assets ?? [{ unit: ADA, quantity: (options.amount ?? 0n).toString() }];
   const address = vaultAddress(options.config, ctx.networkId);
   const walletUtxo = await waitForVaultUtxo(ctx, address);
 
@@ -227,10 +233,11 @@ export async function fundVault(
       config: options.config,
       walletUtxo,
       datum: emptyWalletDatum(),
-      deposit: [{ unit: ADA, quantity: options.amount.toString() }],
+      deposit,
     }),
   );
-  return { txHash, balance: options.amount };
+  const lovelace = deposit.find((a) => a.unit === ADA);
+  return { txHash, balance: BigInt(lovelace?.quantity ?? "0") };
 }
 
 /** Current treasury balance in lovelace. */
@@ -283,8 +290,16 @@ export async function createAllowanceStream(
   const settingsUtxo = options.settingsUtxo ?? (await findSettingsUtxo(ctx, settingsAddr));
   if (!settingsUtxo) throw new Error("No settings UTxO: create the vault first");
 
-  const ada = BigInt(walletUtxo.output.amount.find((a) => a.unit === ADA)?.quantity ?? "0");
-  if (ada <= total) throw new Error(`The treasury holds ${ada} lovelace, less than the ${total} budget`);
+  // The budget is paid out in the asset the stream is denominated in, so the
+  // treasury has to hold that asset, not just ada.
+  const unit =
+    spec.asset.policyId === "" && spec.asset.assetName === ""
+      ? ADA
+      : spec.asset.policyId + spec.asset.assetName;
+  const held = BigInt(walletUtxo.output.amount.find((a) => a.unit === unit)?.quantity ?? "0");
+  if (unit === ADA ? held <= total : held < total) {
+    throw new Error(`The treasury holds ${held} of ${unit}, less than the ${total} budget`);
+  }
 
   const datum = allowanceDatum(spec, {
     beneficiary: { kind: "key", hash: options.agentVkh },
@@ -299,7 +314,12 @@ export async function createAllowanceStream(
       settingsUtxo,
       datum: emptyWalletDatum(),
       to: ctx.address,
-      amount: [{ unit: ADA, quantity: total.toString() }],
+      // A token payout needs ada alongside it to clear the min-utxo of an
+      // output that carries a native asset, so 3 ada rides with the budget.
+      amount:
+        unit === ADA
+          ? [{ unit, quantity: total.toString() }]
+          : [{ unit, quantity: total.toString() }, { unit: ADA, quantity: (3n * LOVELACE).toString() }],
     }),
   );
 
@@ -308,11 +328,21 @@ export async function createAllowanceStream(
     openAllowanceParts(
       spec,
       { beneficiary: datum.beneficiary, locker: datum.locker },
-      { networkId: ctx.networkId },
+      {
+        networkId: ctx.networkId,
+        // A token stream's lock output carries a datum and a native asset, so
+        // the default 1.5 ada min-utxo is under what the ledger asks for.
+        minUtxoLovelace: unit === ADA ? undefined : 3n * LOVELACE,
+      },
     ),
   );
 
   return { allocateTxHash, openTxHash, datum, streamAddress: allowanceAddress(ctx.networkId), total };
+}
+
+/** True when the bundle holds no ada of its own, so the output floor is ada's alone. */
+function datumNeedsTokenFloor(datum: { vesting: Array<{ policyId: string; assetName: string }> }): boolean {
+  return !datum.vesting.some((v) => v.policyId === "" && v.assetName === "");
 }
 
 /** What the agent can take right now, and what it cannot reach. */
@@ -338,7 +368,12 @@ export async function claimDrip(
   if (claimed === 0n) throw new Error("Nothing has vested yet");
   const txHash = await submit(
     ctx,
-    claimAllowanceParts(options.vestingUtxo, options.datum, { validFrom: now }),
+    claimAllowanceParts(options.vestingUtxo, options.datum, {
+      validFrom: now,
+      // The remainder stays locked in an output carrying the datum and (for a
+      // token stream) a native asset, which needs more than the default ada.
+      minUtxoLovelace: datumNeedsTokenFloor(options.datum) ? 3n * LOVELACE : undefined,
+    }),
   );
   return { txHash, claimed, stillLocked: stillLocked(options.datum, now) };
 }

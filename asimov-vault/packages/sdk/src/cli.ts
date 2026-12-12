@@ -152,7 +152,8 @@ async function main(): Promise<void> {
       const datum = reviveDatum(state.stream.datum);
       const now = Date.now();
       const view = allowanceState(datum, now);
-      console.log(`stream:   ${view.total} total, ${view.vested} vested, ${view.locked} locked`);
+      const label = state.stream.datum.vesting[0]?.policyId ? "tUSDM" : "lovelace";
+    console.log(`stream:   ${view.total} ${label} total, ${view.vested} vested, ${view.locked} locked`);
       console.log(`ends ${new Date(datum.endTime).toISOString()}, recoverable ${new Date(datum.recoveryTime).toISOString()}`);
     }
     return;
@@ -185,7 +186,17 @@ async function main(): Promise<void> {
       settingsSeedUtxo: seeds[1],
       adminVkh,
     });
-    const funded = await fundVault(env.ctx, { config: handle.config, amount: 100n * LOVELACE });
+    // The treasury holds the demo stablecoin, so streams are denominated in it.
+    // The ada is there for the wallet UTxO's own min-utxo.
+    const minted = await mintMockTUSDM(env.ctx, { amount: 500n * LOVELACE });
+    const funded = await fundVault(env.ctx, {
+      config: handle.config,
+      assets: [
+        { unit: "lovelace", quantity: (10n * LOVELACE).toString() },
+        { unit: minted.unit, quantity: (500n * LOVELACE).toString() },
+      ],
+    });
+    console.log(`tUSDM policy:   ${minted.policyId}`);
 
     writeState({
       adminVkh,
@@ -213,12 +224,14 @@ async function main(): Promise<void> {
     const agentVkh = required(state.agentVkh, "No agent key in state: run `npm start -- vault`");
     const settingsUtxo = await findSettingsUtxo(env.ctx, (await import("./index.js")).settingsFor(config).address);
 
+    const policyId = process.env.TUSDM_POLICY_ID?.trim() ?? "";
     const opened = await createAllowanceStream(env.ctx, {
       config,
       settingsUtxo,
       dailyTotal: daily,
       days,
       agentVkh,
+      asset: policyId ? { policyId, assetName: TUSDM_ASSET_NAME } : undefined,
       // Start a day ago so the first claim has something to take.
       startTime: Date.now() - 86_400_000,
     });
@@ -234,7 +247,8 @@ async function main(): Promise<void> {
     });
     console.log(`allocated:  ${opened.allocateTxHash}`);
     console.log(`stream:     ${opened.openTxHash}`);
-    console.log(`  ${daily / LOVELACE} tADA/day for ${days} days to ${agentVkh}`);
+    const label = policyId ? "tUSDM" : "tADA";
+    console.log(`  ${daily / LOVELACE} ${label}/day for ${days} days to ${agentVkh}`);
     return;
   }
 
@@ -246,7 +260,8 @@ async function main(): Promise<void> {
     const datum = reviveDatum(stream.datum);
     const utxo = await firstStream(env, stream.address);
     const claimed = await claimDrip(agent.context, { vestingUtxo: utxo, datum });
-    console.log(`claimed:    ${claimed.txHash} (${claimed.claimed} lovelace, ${claimed.stillLocked} still locked)`);
+    const unitLabel = state.stream?.datum.vesting[0]?.policyId ? "tUSDM" : "lovelace";
+    console.log(`claimed:    ${claimed.txHash} (${claimed.claimed} ${unitLabel}, ${claimed.stillLocked} still locked)`);
     return;
   }
 
@@ -316,7 +331,9 @@ async function waitForSeeds(env: Awaited<ReturnType<typeof contextFromEnv>>): Pr
 }
 
 main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error);
+  // DEBUG=1 keeps the stack: the devnet answers with walls of JSON, and the
+  // frame that threw is usually the only useful line.
+  console.error(process.env.DEBUG ? error : error instanceof Error ? error.message : error);
   process.exitCode = 1;
 });
 
