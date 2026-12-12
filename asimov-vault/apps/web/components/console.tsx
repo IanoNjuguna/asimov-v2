@@ -12,6 +12,7 @@ import {
   freezeFutureDrips,
   fundVault,
   mintMockTUSDM,
+  splitForSeeds,
   reclaimUnclaimed,
   settingsFor,
   vaultAddress,
@@ -135,6 +136,9 @@ export function Console() {
 
   const [seeds, setSeeds] = useState<UTxO[] | null>(null);
   const [seedError, setSeedError] = useState<string | null>(null);
+  // A faucet transfer lands after the page has read the wallet, so the count
+  // needs a way to be asked again without a reload.
+  const [seedTick, setSeedTick] = useState(0);
 
   const [depositAmount, setDepositAmount] = useState("10");
   const [daily, setDaily] = useState("10");
@@ -350,7 +354,7 @@ export function Console() {
     return () => {
       alive = false;
     };
-  }, [owner, config]);
+  }, [owner, config, seedTick]);
 
   const contextFor = useCallback(
     (connection: Connection, provider: ChainProvider): VaultContext => ({
@@ -386,12 +390,33 @@ export function Console() {
   async function onCreateTreasury() {
     if (!owner) return;
     await run("create", async () => {
-      const utxos = await owner.wallet.getUtxos();
-      const spendable = utxos.filter((utxo) => lovelaceOf(utxo) >= 6n * LOVELACE);
-      spendable.sort((a, b) => (lovelaceOf(b) > lovelaceOf(a) ? 1 : -1));
+      const readSeeds = async () => {
+        const utxos = await owner.wallet.getUtxos();
+        const big = utxos.filter((utxo) => lovelaceOf(utxo) >= 6n * LOVELACE);
+        big.sort((a, b) => (lovelaceOf(b) > lovelaceOf(a) ? 1 : -1));
+        return big;
+      };
+
+      let spendable = await readSeeds();
+      if (spendable.length === 0) {
+        throw new Error(
+          "This wallet holds no UTxO of at least 6 ADA. Fund it from the Preprod faucet, then press Check again.",
+        );
+      }
+
+      // A faucet sends one UTxO and both one-shot mints need their own input, so
+      // split it here rather than sending the visitor back to the faucet.
+      if (spendable.length === 1) {
+        await splitForSeeds(contextFor(owner, await readyProvider()));
+        for (let attempt = 0; attempt < 12 && spendable.length < 2; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 3_000));
+          spendable = await readSeeds();
+        }
+      }
+
       if (spendable.length < 2) {
         throw new Error(
-          `This wallet has ${spendable.length} UTxO of at least 6 ADA. Creating a treasury spends two one-shot seeds, so it needs two.`,
+          `This wallet has ${spendable.length} UTxO of at least 6 ADA. Two are needed: each one-shot mint consumes its own input.`,
         );
       }
       const handle = await createVault(contextFor(owner, await readyProvider()), {
@@ -706,7 +731,7 @@ export function Console() {
       <div className="mx-auto w-full max-w-shell flex-1 px-5 lg:px-8">
         <div
           className={`grid grid-cols-1 gap-x-10 lg:grid-cols-[236px_minmax(0,1fr)] ${
-            view === "freeze" ? "" : "xl:grid-cols-[236px_minmax(0,1fr)_340px]"
+            view === "freeze" || !config ? "" : "xl:grid-cols-[236px_minmax(0,1fr)_340px]"
           }`}
         >
           {/* ------------------------------------------------ left rail */}
@@ -1010,8 +1035,8 @@ export function Console() {
                       </p>
                     ) : seeds.length < 2 ? (
                       <p className="text-[13px] leading-[1.5] text-mute">
-                        This wallet has {seeds.length} UTxO of at least 6 ADA. Two are needed: each
-                        one-shot mint consumes its own input.
+                        This wallet has {seeds.length} UTxO of at least 6 ADA. Two are needed, one
+                        per one-shot mint, so Create treasury splits the larger one first.
                       </p>
                     ) : (
                       <div className="space-y-1">
@@ -1030,6 +1055,14 @@ export function Console() {
                       </div>
                     )}
                     {seedError ? <Note tone="accent">{seedError}</Note> : null}
+                    <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <Button variant="link" onClick={() => setSeedTick((tick) => tick + 1)}>
+                        Check again
+                      </Button>
+                      <span className="text-[12px] text-faint">
+                        The wallet is read once per page load, so a faucet transfer needs this.
+                      </span>
+                    </div>
                     <div className="mt-4 flex flex-wrap items-center gap-3">
                       {/* The button lives in the next-step card above; this card
                           exists to show what it will spend. */}
@@ -1039,6 +1072,30 @@ export function Console() {
                           : "Connect the owner wallet to sign it."}
                       </span>
                     </div>
+                  </div>
+
+                  {/* What the button will actually do, so the empty page still
+                      answers the question the visitor came with. */}
+                  <div className="grid grid-cols-1 gap-x-8 gap-y-5 border-t border-rule px-4 py-4 sm:grid-cols-3">
+                    {[
+                      {
+                        k: "One transaction",
+                        v: "Mints the wallet NFT and launches the settings UTxO. The member floor lives in that settings datum, not inside the script.",
+                      },
+                      {
+                        k: "Two seeds",
+                        v: "The treasury address is derived from two already-spent UTxOs. That is why this browser keeps them and cannot rebuild the wallet from an address.",
+                      },
+                      {
+                        k: "Test funds",
+                        v: "Preprod only. The treasury holds test tADA, and tUSDM is a placeholder worth nothing.",
+                      },
+                    ].map((item) => (
+                      <div key={item.k}>
+                        <div className="text-[12px] text-faint">{item.k}</div>
+                        <p className="mt-1 text-[13px] leading-[1.55] text-mute">{item.v}</p>
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}
@@ -1510,7 +1567,7 @@ export function Console() {
           </main>
 
           {/* ------------------------------------------------ right rail */}
-          {view === "freeze" ? null : (
+          {view === "freeze" || !config ? null : (
           <aside className="min-w-0 border-t border-rule pb-10 pt-7 lg:col-span-2 lg:border-t-0 xl:col-span-1">
             <div className="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-2 xl:grid-cols-1">
               {view === "treasury" ? (

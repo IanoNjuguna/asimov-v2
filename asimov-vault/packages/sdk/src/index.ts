@@ -245,6 +245,41 @@ export async function fundVault(
   return { txHash, balance: BigInt(lovelace?.quantity ?? "0") };
 }
 
+/**
+ * Split the wallet's single spendable UTxO into two, so the two one-shot mints
+ * that create a treasury each have their own seed.
+ *
+ * A faucet sends one UTxO. Both mints need a distinct input, and a wallet with
+ * one input cannot satisfy both, so this is the step between "funded" and
+ * "created" that nobody expects to need.
+ */
+export async function splitForSeeds(ctx: VaultContext, minimum = 6n * LOVELACE): Promise<string> {
+  const spendable = (await ctx.provider.fetchAddressUTxOs(ctx.address))
+    .filter((utxo) => {
+      const ada = utxo.output.amount.find((a) => a.unit === ADA);
+      return BigInt(ada?.quantity ?? "0") >= minimum;
+    })
+    .sort((a, b) => Number(BigInt(b.output.amount[0]?.quantity ?? "0") - BigInt(a.output.amount[0]?.quantity ?? "0")));
+
+  if (spendable.length !== 1) {
+    throw new Error(`Expected exactly one spendable UTxO to split, found ${spendable.length}.`);
+  }
+
+  const total = BigInt(spendable[0].output.amount.find((a) => a.unit === ADA)?.quantity ?? "0");
+  const half = total / 2n - LOVELACE;
+  const builder = new TxBuilder({ network: ctx.network, provider: ctx.provider });
+  const { tx } = await builder.build(
+    [
+      output({ address: ctx.address, value: { lovelace: half } }),
+      output({ address: ctx.address, value: { lovelace: total - half - 2n * LOVELACE } }),
+    ],
+    { payer: ctx.wallet },
+  );
+  const txHash = await ctx.provider.submitTx(await ctx.wallet.signTx(tx));
+  await waitUntilIndexed(ctx, txHash);
+  return txHash;
+}
+
 /** Current treasury balance in lovelace. */
 export async function vaultBalance(ctx: VaultContext, config: VaultConfig): Promise<bigint> {
   const utxo = await findVaultUtxo(ctx, vaultAddress(config, ctx.networkId));
