@@ -494,9 +494,20 @@ export function Console() {
             `${ada(amount + 1_500_000n)} with the fee, so fund it from the Preprod faucet first.`,
         );
       }
-      const txHash = (
-        await fundVault(contextFor(owner, await readyProvider()), { config, amount })
-      ).txHash;
+      // fundVault polls for the treasury UTxO before it can build anything, so a
+      // config that never landed sits there looking like a slow signature. Read
+      // the address once and say which of the two states this is.
+      const provider = await readyProvider();
+      const vault = await readTreasury(provider, vaultAddress(config, networkId));
+      if (!vault.open) {
+        throw new Error(
+          `No treasury UTxO at ${vault.address}. This browser holds a config, but nothing is at that ` +
+            `address on ${network}: the create transaction did not land, or it landed on another network. ` +
+            `Create the treasury again from this page.`,
+        );
+      }
+
+      const txHash = (await fundVault(contextFor(owner, provider), { config, amount })).txHash;
       log("Deposit", `${ada(amount)} ADA into the treasury`, txHash);
       setFlash({ tone: "ok", text: `Deposited ${adaWithUnit(amount)}.`, hash: txHash });
     });
