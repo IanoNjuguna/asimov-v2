@@ -98,11 +98,36 @@ function build(ctx: VaultContext): TxBuilder {
   return new TxBuilder({ network: ctx.network, provider: ctx.provider });
 }
 
+/**
+ * Ask the wallet to sign, and stop waiting if it never answers.
+ *
+ * Two things go wrong here and look the same from the page. Mesh asks for a
+ * complete signature by default, so a wallet that cannot satisfy every key can
+ * hold the request instead of returning; and a browser wallet with its window in
+ * the background holds it too. Partial signing asks for exactly the keys the
+ * wallet holds, which is all a deposit needs, and the race turns silence into a
+ * sentence after 90 seconds.
+ */
+async function sign(ctx: VaultContext, tx: string): Promise<string> {
+  const silence = new Promise<never>((_, reject) => {
+    setTimeout(
+      () =>
+        reject(
+          new Error(
+            "The wallet did not answer within 90 seconds. If a signing window is open behind the browser, finish or close it, then try again.",
+          ),
+        ),
+      90_000,
+    );
+  });
+  return Promise.race([ctx.wallet.signTx(tx, true), silence]);
+}
+
 async function submit(ctx: VaultContext, parts: PartEntry[]): Promise<string> {
   // A fresh context when one is available: see VaultContext.fresh.
   const live = ctx.fresh ? await ctx.fresh() : ctx;
   const { tx } = await build(live).build(parts, { payer: live.wallet });
-  const txHash = await live.provider.submitTx(await live.wallet.signTx(tx));
+  const txHash = await live.provider.submitTx(await sign(live, tx));
   await waitUntilIndexed(live, txHash);
   return txHash;
 }
@@ -275,7 +300,7 @@ export async function splitForSeeds(ctx: VaultContext, minimum = 6n * LOVELACE):
     ],
     { payer: ctx.wallet },
   );
-  const txHash = await ctx.provider.submitTx(await ctx.wallet.signTx(tx));
+  const txHash = await ctx.provider.submitTx(await sign(ctx, tx));
   await waitUntilIndexed(ctx, txHash);
   return txHash;
 }

@@ -49,6 +49,7 @@ import {
 } from "@/lib/format";
 import {
   appendActivity,
+  clearVault,
   configFrom,
   loadActivity,
   loadVault,
@@ -1598,6 +1599,33 @@ export function Console() {
           <Button className="mt-2" onClick={() => void refresh()} disabled={readState.status === "reading"}>
             Read again
           </Button>
+        </div>
+
+        <div>
+          <div className="text-[11px] text-accentlite">Treasury record</div>
+          <div className="mt-2 space-y-1.5">
+            <ReadLine label="address" wrap value={stored ? stored.address : "none in this browser"} />
+            <ReadLine label="recorded on" value={stored ? stored.network : network} />
+          </div>
+          {stored ? (
+            <>
+              <p className="mt-2 text-[12px] leading-[1.5] text-faint">
+                A treasury whose create transaction never landed leaves a record that points at an
+                empty address. Forgetting it is the way back to a clean first run.
+              </p>
+              <Button
+                className="mt-2"
+                onClick={() => {
+                  clearVault();
+                  setStored(null);
+                  setTreasury(null);
+                  setWatchAddress("");
+                }}
+              >
+                Forget this treasury
+              </Button>
+            </>
+          ) : null}
         </div>
 
         <p className="border-t border-rule pt-3 text-[11px] leading-[1.5] text-faint">
